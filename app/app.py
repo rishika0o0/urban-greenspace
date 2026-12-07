@@ -14,11 +14,15 @@ import base64
 import numpy as np
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 import torchvision.models as models
 import streamlit as st
 import folium
 from streamlit_folium import st_folium
 from PIL import Image
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.cm as cm
 
 # ---------------------------------------------------------------------------
 # Paths
@@ -273,6 +277,7 @@ header[data-testid="stHeader"] {
 .tile-label-green    { color: #8fae9b; font-size: 11px; font-weight: 500; }
 .tile-label-nongreen { color: #64748b; font-size: 11px; font-weight: 500; }
 .tile-conf           { color: #64748b; font-size: 10px; }
+.tile-subhead        { color: #94a3b8; font-size: 12px; font-weight: 600; margin-bottom: 8px; letter-spacing: 0.03em; }
 
 /* ---- Tab styling ---- */
 .stTabs [data-baseweb="tab-list"] {
@@ -542,6 +547,81 @@ def load_preview(png_path, size=(180, 180)):
         return Image.open(png_path).convert("RGB").resize(size, Image.LANCZOS)
     except Exception:
         return Image.new("RGB", size, (40, 40, 40))
+
+
+def percentile_stretch(arr, lo=2, hi=98):
+    """Stretch a single band to uint8 [0,255] with 2-98 percentile clipping."""
+    valid = arr[np.isfinite(arr)]
+    if valid.size == 0:
+        return np.zeros_like(arr, dtype=np.uint8)
+    p_lo, p_hi = np.percentile(valid, [lo, hi])
+    if p_hi == p_lo:
+        return np.zeros_like(arr, dtype=np.uint8)
+    stretched = np.clip((arr - p_lo) / (p_hi - p_lo) * 255.0, 0, 255)
+    stretched = np.nan_to_num(stretched, nan=0.0)
+    return stretched.astype(np.uint8)
+
+
+def make_rgb_from_chip(chip_raw, size=256):
+    """
+    True-colour RGB preview (bands 2,1,0 = B4,B3,B2) from a raw chip array
+    (bands, H, W), using the same percentile stretch as 02_tile_generator.py.
+    """
+    r = percentile_stretch(chip_raw[2])
+    g = percentile_stretch(chip_raw[1])
+    b = percentile_stretch(chip_raw[0])
+    rgb = np.stack([r, g, b], axis=-1)
+    img = Image.fromarray(rgb, mode="RGB")
+    if img.size != (size, size):
+        img = img.resize((size, size), Image.LANCZOS)
+    return img
+
+
+def compute_gradcam(model, chip_norm, pred_class):
+    """
+    Grad-CAM for a standardized (11, 256, 256) numpy chip.
+
+    Hooks the last block of ResNet-18 (model.layer4[-1]), back-propagates the
+    predicted-class logit, and returns a (256, 256) heatmap normalised to
+    [0, 1]. Pure PyTorch — no external grad-cam packages.
+    """
+    x = torch.tensor(np.asarray(chip_norm, dtype=np.float32))[None]
+
+    captured = {}
+
+    def fwd_hook(module, inp, out):
+        out.retain_grad()
+        captured["act"] = out
+
+    hook = model.layer4[-1].register_forward_hook(fwd_hook)
+    try:
+        model.eval()
+        logits = model(x)
+        score = logits[0, int(pred_class)]
+        model.zero_grad()
+        score.backward()
+
+        act  = captured["act"]
+        grad = act.grad
+        if grad is None:
+            grad = torch.zeros_like(act)
+
+        weights = grad.mean(dim=(2, 3), keepdim=True)          # (N, C, 1, 1)
+        cam = torch.relu((weights * act).sum(dim=1, keepdim=True))  # (N, 1, h, w)
+        cam = F.interpolate(cam, size=(256, 256), mode="bilinear",
+                             align_corners=False)[0, 0]
+        cam = cam - cam.min()
+        cam = cam / (cam.max() + 1e-8)
+        return cam.detach().numpy()
+    finally:
+        hook.remove()
+
+
+def jet_colormap():
+    """Return the jet colormap across matplotlib versions."""
+    if hasattr(matplotlib, "colormaps"):
+        return matplotlib.colormaps["jet"]
+    return cm.get_cmap("jet")
 
 
 def ndvi_color(val):
@@ -848,6 +928,77 @@ def render_map_tab(records, show_preds, show_ndvi, min_conf):
     st.markdown('</div>', unsafe_allow_html=True)
 
 
+def _render_gradcam_panel(records):
+    """Selectbox + side-by-side Grad-CAM explainability view for one tile."""
+    if not records:
+        return
+
+    options = ["(none)"] + [r["tile_id"] for r in records]
+    selected = st.selectbox("Select tile for Grad-CAM analysis", options)
+    if selected == "(none)":
+        return
+
+    rec = next((r for r in records if r["tile_id"] == selected), None)
+    if rec is None:
+        return
+
+    model, stats = load_model()
+    if model is None or stats is None:
+        st.info("Model checkpoint or normalization stats not found — "
+                "Grad-CAM analysis is disabled until a trained model is available.")
+        return
+
+    # Resolve the .npy path (predictions.csv stores Windows-style backslashes)
+    norm_npy = rec["npy_path"].replace("\\", os.sep)
+    npy_candidates = [norm_npy, os.path.join(ROOT, norm_npy)]
+    npy_path = next((p for p in npy_candidates if os.path.exists(p)), None)
+    if npy_path is None:
+        st.error(f"Chip file not found for tile {selected}.")
+        return
+
+    chip_raw = np.load(npy_path).astype(np.float32)
+    chip = np.nan_to_num(chip_raw, nan=0.0)
+    mean = np.asarray(stats["mean"], dtype=np.float32)
+    std  = np.asarray(stats["std"],  dtype=np.float32)
+    chip_norm = (chip - mean[:, None, None]) / std[:, None, None]
+
+    x = torch.tensor(chip_norm[None], dtype=torch.float32)
+    with torch.no_grad():
+        logits = model(x)
+        probs  = torch.softmax(logits, dim=1)[0]
+    pred = int(logits[0].argmax())
+    conf = float(probs[pred])
+
+    cam = compute_gradcam(model, chip_norm, pred)
+
+    # Colormap the heatmap and blend at 50% over the true-colour preview
+    jet = jet_colormap()
+    heat = (jet(cam)[..., :3] * 255).astype(np.uint8)          # H x W x 3
+    rgb  = np.asarray(make_rgb_from_chip(chip_raw, size=256))  # H x W x 3
+    overlay = (0.5 * rgb.astype(np.float32) + 0.5 * heat.astype(np.float32))
+    overlay = np.clip(overlay, 0, 255).astype(np.uint8)
+
+    col1, col2 = st.columns(2)
+    with col1:
+        st.markdown('<div class="tile-subhead">Original RGB</div>',
+                    unsafe_allow_html=True)
+        st.image(rgb, use_container_width=True)
+    with col2:
+        st.markdown('<div class="tile-subhead">Grad-CAM Overlay</div>',
+                    unsafe_allow_html=True)
+        st.image(overlay, use_container_width=True)
+
+    pred_name = CLASSES[pred] if 0 <= pred < len(CLASSES) else str(pred)
+    st.markdown(
+        f"<p style='font-size:14px;color:#e2e8f0'>"
+        f"<b>Predicted class:</b> {pred_name} &nbsp;|&nbsp; "
+        f"<b>Confidence:</b> {conf * 100:.1f}%</p>",
+        unsafe_allow_html=True,
+    )
+    st.caption("High-activation (red) regions drove the decision — these are "
+               "the pixels the model associated with the predicted class.")
+
+
 # ---------------------------------------------------------------------------
 # Tab: Tile Explorer
 # ---------------------------------------------------------------------------
@@ -855,6 +1006,12 @@ def render_map_tab(records, show_preds, show_ndvi, min_conf):
 def render_tiles_tab(records):
     st.markdown('<div class="section-header">Tile Explorer</div>',
                 unsafe_allow_html=True)
+
+    # ---- Grad-CAM explainability panel (above the tile grid) ----
+    try:
+        _render_gradcam_panel(records)
+    except Exception as exc:
+        st.error(f"Grad-CAM analysis unavailable: {exc}")
 
     col_a, col_b, col_c = st.columns([2, 2, 4])
     with col_a:
