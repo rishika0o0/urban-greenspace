@@ -24,6 +24,7 @@ models/norm_stats.npy
 !models/predictions.csv
 !models/evaluation_report.png
 !models/training_curves.png
+models/prediction_grid.png
 
 # Streamlit cache
 .streamlit/
