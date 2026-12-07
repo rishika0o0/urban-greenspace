@@ -26,6 +26,8 @@ from PIL import Image
 
 ROOT       = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRED_CSV   = os.path.join(ROOT, "models", "predictions.csv")
+CHANGE_CSV = os.path.join(ROOT, "data", "change_detection.csv")
+CHIP_CSV   = os.path.join(ROOT, "data", "chip_index.csv")
 BEST_MODEL = os.path.join(ROOT, "models", "best_model.pth")
 NORM_STATS = os.path.join(ROOT, "models", "norm_stats.npy")
 REPORT_PNG = os.path.join(ROOT, "models", "evaluation_report.png")
@@ -500,6 +502,27 @@ def load_predictions():
         return list(csv.DictReader(f))
 
 
+@st.cache_data
+def change_records():
+    """Change detection results; falls back to [] so the app still boots."""
+    if not os.path.exists(CHANGE_CSV):
+        return []
+    with open(CHANGE_CSV, newline="") as f:
+        return list(csv.DictReader(f))
+
+
+@st.cache_data
+def chip_geometry():
+    """tile_id -> (left, right, top, bottom) from the chip index."""
+    if not os.path.exists(CHIP_CSV):
+        return {}
+    with open(CHIP_CSV, newline="") as f:
+        return {
+            r["tile_id"]: (r["left"], r["right"], r["top"], r["bottom"])
+            for r in csv.DictReader(f)
+        }
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -878,6 +901,145 @@ def render_tiles_tab(records):
 
 
 # ---------------------------------------------------------------------------
+# Tab: Change Detection
+# ---------------------------------------------------------------------------
+
+CHANGE_STYLES = {
+    "canopy_loss":   {"fill": "#ef4444", "border": "#dc2626", "opacity": 0.5,  "accent": "#ef4444", "label": "Canopy Loss (2019-2024)"},
+    "canopy_gain":   {"fill": "#22c55e", "border": "#16a34a", "opacity": 0.5,  "accent": "#22c55e", "label": "Canopy Gain (2019-2024)"},
+    "stable_green":  {"fill": "#4ade80", "border": "#22c55e", "opacity": 0.35, "accent": "#4ade80", "label": "Stable Green Canopy"},
+    "stable_urban":  {"fill": "#64748b", "border": "#475569", "opacity": 0.15, "accent": "#64748b", "label": "Stable Urban Surface"},
+}
+
+
+def render_change_tab(records, change_recs):
+    st.markdown('<div class="section-header">Multi-Year Change Detection (2019 vs 2024)</div>',
+                unsafe_allow_html=True)
+    st.caption(
+        "Simulated 5-year canopy change across the Bengaluru AOI. Red tiles lost "
+        "canopy since 2019, green tiles gained vegetation. Click a tile for detail."
+    )
+
+    if not change_recs:
+        st.info("Run 06_change_detection.py first")
+        return
+
+    n_total = len(change_recs)
+    counts = {c: sum(1 for r in change_recs if r["change_type"] == c)
+              for c in CHANGE_STYLES}
+
+    # --- KPI cards (sidebar-kpi-card CSS) ---
+    kpis = [
+        ("CANOPY LOST",  f"{counts['canopy_loss']}",
+         f"{counts['canopy_loss'] / n_total * 100:.1f}% of {n_total} tiles",
+         "2019 green \u2192 2024 urban", "#ef4444", "rgba(239, 68, 68, 0.15)"),
+        ("CANOPY GAINED", f"{counts['canopy_gain']}",
+         f"{counts['canopy_gain'] / n_total * 100:.1f}% of {n_total} tiles",
+         "2019 urban \u2192 2024 green", "#22c55e", "rgba(34, 197, 94, 0.15)"),
+        ("STABLE GREEN", f"{counts['stable_green']}",
+         "Unchanged canopy since 2019", "Parks & reserves", "#4ade80", "rgba(74, 222, 128, 0.15)"),
+        ("STABLE URBAN", f"{counts['stable_urban']}",
+         "Built-up across both years", "Impervious surface", "#64748b", "rgba(100, 116, 139, 0.15)"),
+    ]
+    kpi_cols = st.columns(4)
+    for col, (label, value, sub, badge, accent, badge_bg) in zip(kpi_cols, kpis):
+        with col:
+            st.markdown(f"""
+            <div class="sidebar-kpi-card" style="border-left: 3px solid {accent};">
+              <div class="sidebar-kpi-label">{label}</div>
+              <div class="sidebar-kpi-value" style="color:{accent};">{value}</div>
+              <div class="sidebar-kpi-sub">{sub}</div>
+              <span class="sidebar-kpi-badge" style="background:{badge_bg};color:{accent};">{badge}</span>
+            </div>
+            """, unsafe_allow_html=True)
+
+    st.markdown("<div style='margin-top:14px'></div>", unsafe_allow_html=True)
+
+    # --- Folium map (build_map pattern) ---
+    geom = chip_geometry()
+
+    m = folium.Map(
+        location=MAP_CENTER,
+        zoom_start=MAP_ZOOM,
+        tiles="CartoDB positron",
+        prefer_canvas=True,
+    )
+
+    folium.TileLayer(
+        tiles="https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}",
+        attr="Google Satellite",
+        name="Satellite Imagery",
+        overlay=False,
+    ).add_to(m)
+
+    change_layer = folium.FeatureGroup(name="Canopy Change (2019-2024)", show=True)
+
+    for rec in change_recs:
+        tid = rec["tile_id"]
+        if tid not in geom:
+            continue
+        left, right, top, bottom = (float(v) for v in geom[tid])
+        ctype = rec["change_type"]
+        style = CHANGE_STYLES[ctype]
+
+        popup_html = f"""
+        <div style="font-family:Inter,sans-serif;min-width:200px;padding:6px;background:#0d1b22;color:#e2e8f0;border-radius:6px;border:1px solid rgba(255,255,255,0.08)">
+          <div style="font-size:10px;color:#64748b;margin-bottom:3px;letter-spacing:0.8px;text-transform:uppercase">
+            TILE ID
+          </div>
+          <div style="font-size:13px;font-weight:600;color:#f8fafc;margin-bottom:8px">
+            {tid}
+          </div>
+          <table style="width:100%;border-collapse:collapse;font-size:12px">
+            <tr>
+              <td style="color:#94a3b8;padding:3px 0">2019 Label</td>
+              <td style="font-weight:500;color:{'#4ade80' if rec['label_2019'] == 'green' else '#8ca3af'};text-align:right">
+                {rec['label_2019'].replace('_',' ').title()}
+              </td>
+            </tr>
+            <tr>
+              <td style="color:#94a3b8;padding:3px 0">2024 Label</td>
+              <td style="font-weight:500;color:{'#4ade80' if rec['label_2024'] == 'green' else '#8ca3af'};text-align:right">
+                {rec['label_2024'].replace('_',' ').title()}
+              </td>
+            </tr>
+            <tr>
+              <td style="color:#94a3b8;padding:3px 0">Change Type</td>
+              <td style="font-weight:500;color:{style['accent']};text-align:right">
+                {ctype.replace('_',' ').title()}
+              </td>
+            </tr>
+          </table>
+        </div>
+        """
+
+        folium.Rectangle(
+            bounds=[[bottom, left], [top, right]],
+            color=style["border"],
+            weight=0 if ctype.startswith("stable") else 1,
+            fill=True,
+            fill_color=style["fill"],
+            fill_opacity=style["opacity"],
+            popup=folium.Popup(popup_html, max_width=240),
+            tooltip=folium.Tooltip(
+                f"<b>{style['label']}</b><br>{tid}",
+                style="font-family:Inter,sans-serif;font-size:12px;",
+            ),
+        ).add_to(change_layer)
+
+    change_layer.add_to(m)
+
+    folium.LayerControl(
+        position="topright",
+        collapsed=True,
+    ).add_to(m)
+
+    st.markdown('<div class="map-container">', unsafe_allow_html=True)
+    st_folium(m, width=None, height=640, returned_objects=[])
+    st.markdown('</div>', unsafe_allow_html=True)
+
+
+# ---------------------------------------------------------------------------
 # Tab: Model Report
 # ---------------------------------------------------------------------------
 
@@ -1138,9 +1300,11 @@ def main():
                     use_container_width=True,
                 )
 
+    change_recs = change_records()
+
     # Tabs
-    tab_map, tab_tiles, tab_eval, tab_about = st.tabs([
-        "Map", "Tile Explorer", "Model Report", "About",
+    tab_map, tab_tiles, tab_change, tab_eval, tab_about = st.tabs([
+        "Map", "Tile Explorer", "Change Detection", "Model Report", "About",
     ])
 
     with tab_map:
@@ -1148,6 +1312,9 @@ def main():
 
     with tab_tiles:
         render_tiles_tab(records)
+
+    with tab_change:
+        render_change_tab(records, change_recs)
 
     with tab_eval:
         render_eval_tab(records)
