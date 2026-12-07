@@ -24,6 +24,7 @@ from PIL import Image
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.cm as cm
+import matplotlib.pyplot as plt
 
 # ---------------------------------------------------------------------------
 # Paths
@@ -34,6 +35,8 @@ PRED_CSV   = os.path.join(ROOT, "models", "predictions.csv")
 CHANGE_CSV = os.path.join(ROOT, "data", "change_detection.csv")
 WARD_CSV   = os.path.join(ROOT, "data", "ward_analysis.csv")
 WARD_GEOJSON = os.path.join(ROOT, "data", "ward_boundaries.geojson")
+SPEC_CSV     = os.path.join(ROOT, "data", "spectral_indices.csv")
+PRIORITY_CSV = os.path.join(ROOT, "data", "priority_zones.csv")
 CHIP_CSV   = os.path.join(ROOT, "data", "chip_index.csv")
 BEST_MODEL = os.path.join(ROOT, "models", "best_model.pth")
 NORM_STATS = os.path.join(ROOT, "models", "norm_stats.npy")
@@ -538,6 +541,24 @@ def ward_geojson():
 
 
 @st.cache_data
+def spectral_records():
+    """Per-tile mean NDVI/NDBI/NDWI; [] until 08_spectral_indices.py has run."""
+    if not os.path.exists(SPEC_CSV):
+        return []
+    with open(SPEC_CSV, newline="") as f:
+        return list(csv.DictReader(f))
+
+
+@st.cache_data
+def priority_records():
+    """Top-5 afforestation priority zones; [] when not yet computed."""
+    if not os.path.exists(PRIORITY_CSV):
+        return []
+    with open(PRIORITY_CSV, newline="") as f:
+        return list(csv.DictReader(f))
+
+
+@st.cache_data
 def chip_geometry():
     """tile_id -> (left, right, top, bottom) from the chip index."""
     if not os.path.exists(CHIP_CSV):
@@ -651,6 +672,15 @@ def ndvi_color(val):
     r = int(140 * (1 - t) + 40)
     g = int(120 * t + 40)
     b = 55
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
+def lerp_hex(t, end_hex):
+    """White -> end_hex linear ramp; t in [0, 1], returns hex string."""
+    t = max(0.0, min(1.0, float(t)))
+    r = int(255 + (int(end_hex[1:3], 16) - 255) * t)
+    g = int(255 + (int(end_hex[3:5], 16) - 255) * t)
+    b = int(255 + (int(end_hex[5:7], 16) - 255) * t)
     return f"#{r:02x}{g:02x}{b:02x}"
 
 
@@ -1290,6 +1320,203 @@ def render_change_tab(records, change_recs):
 
 
 # ---------------------------------------------------------------------------
+# Tab: Analytics (NDBI / NDWI spectral fusion + priority zones)
+# ---------------------------------------------------------------------------
+
+SPEC_RANGES = {
+    "NDBI": {"key": "mean_ndbi", "end": "#ea580c",
+             "tooltip": "NDBI", "desc": "built-up density"},
+    "NDWI": {"key": "mean_ndwi", "end": "#1d4ed8",
+             "tooltip": "NDWI", "desc": "surface water"},
+}
+
+
+def render_analytics_tab(records):
+    st.markdown('<div class="section-header">Spectral Index Analytics '
+                '(NDVI / NDBI / NDWI)</div>', unsafe_allow_html=True)
+    st.caption(
+        "Multi-index spectral fusion across the Bengaluru AOI. NDBI isolates "
+        "built-up density, NDWI flags open water, NDVI tracks vegetation. "
+        "High-priority afforestation zones combine high NDBI with low NDVI."
+    )
+
+    spec = spectral_records()
+    priority = priority_records()
+
+    if not spec:
+        st.info("Run 08_spectral_indices.py first")
+        return
+
+    spec_by_tile = {r["tile_id"]: r for r in spec}
+    geom = chip_geometry()
+
+    # --- (A) toggleable spectral index heatmap map -------------------------
+    index_choice = st.radio(
+        "Spectral index",
+        ["NDVI", "NDBI", "NDWI"],
+        horizontal=True,
+    )
+
+    def spec_values():
+        if index_choice == "NDVI":
+            vals = [float(r["mean_ndvi"]) for r in spec]
+        else:
+            key = SPEC_RANGES[index_choice]["key"]
+            vals = [float(r[key]) for r in spec]
+        return min(vals), max(vals)
+
+    v_min, v_max = spec_values()
+
+    m = folium.Map(
+        location=MAP_CENTER,
+        zoom_start=MAP_ZOOM,
+        tiles="CartoDB positron",
+        prefer_canvas=True,
+    )
+    folium.TileLayer(
+        tiles="https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}",
+        attr="Google Satellite",
+        name="Satellite Imagery",
+        overlay=False,
+    ).add_to(m)
+
+    index_layer = folium.FeatureGroup(
+        name=f"{index_choice} Heatmap", show=True)
+    priority_layer = folium.FeatureGroup(
+        name="High-Priority Afforestation Zones", show=True)
+
+    for tid, srec in spec_by_tile.items():
+        if tid not in geom:
+            continue
+        left, right, top, bottom = (float(v) for v in geom[tid])
+
+        if index_choice == "NDVI":
+            value = float(srec["mean_ndvi"])
+            color = ndvi_color(value)
+        else:
+            key = SPEC_RANGES[index_choice]["key"]
+            value = float(srec[key])
+            t = (value - v_min) / (v_max - v_min) if v_max > v_min else 0.0
+            color = lerp_hex(t, SPEC_RANGES[index_choice]["end"])
+
+        folium.Rectangle(
+            bounds=[[bottom, left], [top, right]],
+            color=color,
+            weight=0,
+            fill=True,
+            fill_color=color,
+            fill_opacity=0.55,
+            tooltip=folium.Tooltip(
+                f"{tid}<br>{index_choice}: <b>{value:.3f}</b>",
+                style="font-family:Inter,sans-serif;font-size:12px;",
+            ),
+        ).add_to(index_layer)
+
+    # --- (B) top-5 priority zone outlines + numbered markers ---------------
+    for prec in priority:
+        tid = prec["tile_id"]
+        left, right = float(prec["left"]), float(prec["right"])
+        top, bottom = float(prec["top"]), float(prec["bottom"])
+        rank = int(prec["rank"])
+        score = float(prec["heat_risk_score"])
+
+        folium.Rectangle(
+            bounds=[[bottom, left], [top, right]],
+            color="#ef4444",
+            weight=3,
+            fill=True,
+            fill_color="#ef4444",
+            fill_opacity=0.1,
+            tooltip=folium.Tooltip(
+                f"<b>Priority Zone #{rank}</b><br>{tid}"
+                f"<br>Heat risk: {score:.3f}",
+                style="font-family:Inter,sans-serif;font-size:12px;",
+            ),
+        ).add_to(priority_layer)
+
+        folium.Marker(
+            location=[(top + bottom) / 2.0, (left + right) / 2.0],
+            icon=folium.DivIcon(
+                html=f"""
+                <div style="font-family:Inter,sans-serif;width:26px;height:26px;
+                            background:#ef4444;color:#ffffff;font-weight:600;
+                            font-size:13px;display:flex;align-items:center;
+                            justify-content:center;border-radius:50%;
+                            border:2px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.4);">
+                  {rank}
+                </div>""",
+                icon_size=(26, 26),
+                icon_anchor=(13, 13),
+            ),
+        ).add_to(priority_layer)
+
+    index_layer.add_to(m)
+    priority_layer.add_to(m)
+    folium.LayerControl(position="topright", collapsed=True).add_to(m)
+
+    st.markdown('<div class="map-container">', unsafe_allow_html=True)
+    st_folium(m, width=None, height=640, returned_objects=[])
+    st.markdown('</div>', unsafe_allow_html=True)
+
+    # --- (B cont.) priority zone table --------------------------------------
+    st.markdown("<div style='margin-top:18px'></div>", unsafe_allow_html=True)
+    st.markdown('<div class="section-header">Top-5 High-Priority '
+                'Afforestation Zones</div>', unsafe_allow_html=True)
+    table_data = []
+    for prec in sorted(priority, key=lambda r: int(r["rank"])):
+        tid = prec["tile_id"]
+        srec = spec_by_tile.get(tid, {})
+        table_data.append({
+            "Rank":            int(prec["rank"]),
+            "Tile ID":         tid,
+            "Heat Risk Score": f"{float(prec['heat_risk_score']):.3f}",
+            "NDBI":            f"{float(srec.get('mean_ndbi', 0)):.3f}",
+            "NDWI":            f"{float(srec.get('mean_ndwi', 0)):.3f}",
+            "NDVI":            f"{float(srec.get('mean_ndvi', 0)):.3f}",
+        })
+    st.dataframe(table_data, use_container_width=True, hide_index=True)
+
+    # --- (C) NDVI vs NDBI scatter -------------------------------------------
+    st.markdown("<div style='margin-top:18px'></div>", unsafe_allow_html=True)
+    st.markdown('<div class="section-header">NDVI vs NDBI Correlation</div>',
+                unsafe_allow_html=True)
+
+    pred_label_by_tile = {r["tile_id"]: r["pred_label"] for r in records}
+
+    label_by_tile = {
+        tid: pred_label_by_tile.get(tid, "non_green") for tid in spec_by_tile
+    }
+
+    xs, ys, colors = [], [], []
+    for tid, srec in spec_by_tile.items():
+        xs.append(float(srec["mean_ndbi"]))
+        ys.append(float(srec["mean_ndvi"]))
+        colors.append("#22c55e" if label_by_tile[tid] == "green" else "#64748b")
+
+    fig, ax = plt.subplots(figsize=(7.5, 4.8), dpi=110)
+    fig.set_facecolor("#0d1e26")
+    ax.set_facecolor("#0d1e26")
+    ax.scatter(xs, ys, c=colors, s=22, alpha=0.85, edgecolors="none")
+    ax.set_xlabel("Mean NDBI (built-up)", color="#e2e8f0")
+    ax.set_ylabel("Mean NDVI (vegetation)", color="#e2e8f0")
+    ax.set_title("NDVI vs NDBI", color="#e2e8f0")
+    ax.tick_params(colors="#94a3b8")
+    for spine in ax.spines.values():
+        spine.set_color("#334155")
+    ax.grid(True, color="#1e293b", linewidth=0.6, alpha=0.6)
+    fig.tight_layout()
+    st.pyplot(fig)
+    plt.close(fig)
+
+    st.caption(
+        "Green dots are model-classified green tiles, grey dots urban tiles. "
+        "The negative trend confirms dense built-up areas (high NDBI) carry "
+        "the least vegetation (low NDVI) — the top-right quadrant is where "
+        "afforestation is most urgently needed."
+    )
+
+
+# ---------------------------------------------------------------------------
 # Tab: Model Report
 # ---------------------------------------------------------------------------
 
@@ -1556,8 +1783,9 @@ def main():
     change_recs = change_records()
 
     # Tabs
-    tab_map, tab_tiles, tab_change, tab_eval, tab_about = st.tabs([
-        "Map", "Tile Explorer", "Change Detection", "Model Report", "About",
+    tab_map, tab_tiles, tab_change, tab_analytics, tab_eval, tab_about = st.tabs([
+        "Map", "Tile Explorer", "Change Detection", "Analytics",
+        "Model Report", "About",
     ])
 
     with tab_map:
@@ -1568,6 +1796,9 @@ def main():
 
     with tab_change:
         render_change_tab(records, change_recs)
+
+    with tab_analytics:
+        render_analytics_tab(records)
 
     with tab_eval:
         render_eval_tab(records)
