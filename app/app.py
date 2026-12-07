@@ -10,6 +10,7 @@ Usage (from project root):
 import os
 import csv
 import io
+import json
 import base64
 import numpy as np
 import torch
@@ -31,6 +32,8 @@ import matplotlib.cm as cm
 ROOT       = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRED_CSV   = os.path.join(ROOT, "models", "predictions.csv")
 CHANGE_CSV = os.path.join(ROOT, "data", "change_detection.csv")
+WARD_CSV   = os.path.join(ROOT, "data", "ward_analysis.csv")
+WARD_GEOJSON = os.path.join(ROOT, "data", "ward_boundaries.geojson")
 CHIP_CSV   = os.path.join(ROOT, "data", "chip_index.csv")
 BEST_MODEL = os.path.join(ROOT, "models", "best_model.pth")
 NORM_STATS = os.path.join(ROOT, "models", "norm_stats.npy")
@@ -517,6 +520,24 @@ def change_records():
 
 
 @st.cache_data
+def ward_records():
+    """Ward green-cover ranking; [] when the analysis has not been run yet."""
+    if not os.path.exists(WARD_CSV):
+        return []
+    with open(WARD_CSV, newline="") as f:
+        return list(csv.DictReader(f))
+
+
+@st.cache_data
+def ward_geojson():
+    """Parsed ward boundary GeoJSON dict, or None when missing."""
+    if not os.path.exists(WARD_GEOJSON):
+        return None
+    with open(WARD_GEOJSON, encoding="utf-8") as f:
+        return json.load(f)
+
+
+@st.cache_data
 def chip_geometry():
     """tile_id -> (left, right, top, bottom) from the chip index."""
     if not os.path.exists(CHIP_CSV):
@@ -754,6 +775,35 @@ def build_map(records, show_ndvi=False, show_preds=True, min_conf=0.0):
     pred_layer.add_to(m)
     ndvi_layer.add_to(m)
 
+    # --- BBMP ward boundaries (amber outlines, no fill) ---
+    ward_data = ward_geojson()
+    if ward_data is not None:
+        ward_layer = folium.FeatureGroup(name="BBMP Ward Boundaries", show=True)
+        folium.GeoJson(
+            ward_data,
+            style_function=lambda _f: {
+                "fillColor": "#f59e0b",
+                "color": "#f59e0b",
+                "weight": 2,
+                "fillOpacity": 0,
+            },
+            highlight_function=lambda _f: {
+                "color": "#fbbf24",
+                "weight": 3,
+                "fillOpacity": 0.05,
+            },
+            popup=folium.GeoJsonPopup(
+                fields=["ward_name", "green_cover_pct", "total_tiles", "rank"],
+                aliases=["Ward", "Green Cover %", "Tiles", "Rank"],
+                labels=True,
+            ),
+            tooltip=folium.GeoJsonTooltip(
+                fields=["ward_name"], aliases=["Ward"],
+                style="font-family:Inter,sans-serif;font-size:12px;",
+            ),
+        ).add_to(ward_layer)
+        ward_layer.add_to(m)
+
     folium.LayerControl(
         position="topright",
         collapsed=True,
@@ -805,6 +855,49 @@ def render_kpi_ribbon(n_total, n_green, n_nongreen, coverage_pct, green_area_km2
           <div class="sidebar-kpi-value" style="color:{accent};">{value}</div>
           <div class="sidebar-kpi-sub">{sub}</div>
           <span class="sidebar-kpi-badge" style="background:{badge_bg};color:{accent};">{badge}</span>
+        </div>
+        """, unsafe_allow_html=True)
+
+
+# ---------------------------------------------------------------------------
+# Ward rankings (sidebar)
+# ---------------------------------------------------------------------------
+
+def render_ward_rankings():
+    """Ranked ward green-cover list in the dark card CSS (sidebar)."""
+    wards = ward_records()
+    if not wards:
+        return
+
+    st.markdown("<div style='margin-bottom:14px'></div>", unsafe_allow_html=True)
+    st.markdown(
+        '<div class="sidebar-section-title">Ward Rankings</div>',
+        unsafe_allow_html=True,
+    )
+    st.caption("BBMP wards ranked by green cover (07_ward_analysis.py)")
+
+    for w in sorted(wards, key=lambda r: int(r["rank"])):
+        pct = float(w["green_cover_pct"])
+        if pct >= 25.0:
+            accent = "#22c55e"
+        elif pct > 0.0:
+            accent = "#f59e0b"
+        else:
+            accent = "#ef4444"
+        st.markdown(f"""
+        <div class="sidebar-kpi-card" style="border-left:3px solid {accent};
+             padding:8px 10px; margin-bottom:6px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div style="font-size:12.5px;color:#e2e8f0;font-weight:500;">
+              #{w['rank']} &nbsp;{w['ward_name']}
+            </div>
+            <div style="font-size:12.5px;font-weight:600;color:{accent};">
+              {pct:.1f}%
+            </div>
+          </div>
+          <div class="sidebar-kpi-sub" style="margin-top:2px;">
+            {w['green_tiles']}/{w['total_tiles']} green tiles
+          </div>
         </div>
         """, unsafe_allow_html=True)
 
@@ -1456,6 +1549,9 @@ def main():
                     mime="image/png",
                     use_container_width=True,
                 )
+
+        # Ward Rankings — below Export Options
+        render_ward_rankings()
 
     change_recs = change_records()
 

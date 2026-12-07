@@ -1,0 +1,17 @@
+{
+"type": "FeatureCollection",
+"name": "ward_boundaries",
+"crs": { "type": "name", "properties": { "name": "urn:ogc:def:crs:OGC:1.3:CRS84" } },
+"features": [
+{ "type": "Feature", "properties": { "ward_name": "Yelahanka", "total_tiles": 28, "green_tiles": 5, "green_cover_pct": 17.86, "rank": 5 }, "geometry": { "type": "Polygon", "coordinates": [ [ [ 77.5, 13.05 ], [ 77.66, 13.05 ], [ 77.66, 13.14 ], [ 77.5, 13.14 ], [ 77.5, 13.05 ] ] ] } },
+{ "type": "Feature", "properties": { "ward_name": "Hebbal", "total_tiles": 15, "green_tiles": 4, "green_cover_pct": 26.67, "rank": 3 }, "geometry": { "type": "Polygon", "coordinates": [ [ [ 77.55, 12.99 ], [ 77.65, 12.99 ], [ 77.65, 13.05 ], [ 77.55, 13.05 ], [ 77.55, 12.99 ] ] ] } },
+{ "type": "Feature", "properties": { "ward_name": "Malleshwaram", "total_tiles": 3, "green_tiles": 1, "green_cover_pct": 33.33, "rank": 2 }, "geometry": { "type": "Polygon", "coordinates": [ [ [ 77.55, 12.96 ], [ 77.6, 12.96 ], [ 77.6, 12.99 ], [ 77.55, 12.99 ], [ 77.55, 12.96 ] ] ] } },
+{ "type": "Feature", "properties": { "ward_name": "Rajajinagar", "total_tiles": 6, "green_tiles": 1, "green_cover_pct": 16.67, "rank": 6 }, "geometry": { "type": "Polygon", "coordinates": [ [ [ 77.5, 12.9 ], [ 77.55, 12.9 ], [ 77.55, 12.99 ], [ 77.5, 12.99 ], [ 77.5, 12.9 ] ] ] } },
+{ "type": "Feature", "properties": { "ward_name": "Whitefield", "total_tiles": 16, "green_tiles": 0, "green_cover_pct": 0.0, "rank": 7 }, "geometry": { "type": "Polygon", "coordinates": [ [ [ 77.66, 12.95 ], [ 77.75, 12.95 ], [ 77.75, 13.05 ], [ 77.66, 13.05 ], [ 77.66, 12.95 ] ] ] } },
+{ "type": "Feature", "properties": { "ward_name": "Indiranagar", "total_tiles": 2, "green_tiles": 1, "green_cover_pct": 50.0, "rank": 1 }, "geometry": { "type": "Polygon", "coordinates": [ [ [ 77.62, 12.95 ], [ 77.66, 12.95 ], [ 77.66, 12.99 ], [ 77.62, 12.99 ], [ 77.62, 12.95 ] ] ] } },
+{ "type": "Feature", "properties": { "ward_name": "Koramangala", "total_tiles": 4, "green_tiles": 1, "green_cover_pct": 25.0, "rank": 4 }, "geometry": { "type": "Polygon", "coordinates": [ [ [ 77.6, 12.92 ], [ 77.66, 12.92 ], [ 77.66, 12.95 ], [ 77.6, 12.95 ], [ 77.6, 12.92 ] ] ] } },
+{ "type": "Feature", "properties": { "ward_name": "Jayanagar", "total_tiles": 12, "green_tiles": 0, "green_cover_pct": 0.0, "rank": 8 }, "geometry": { "type": "Polygon", "coordinates": [ [ [ 77.55, 12.86 ], [ 77.6, 12.86 ], [ 77.6, 12.96 ], [ 77.55, 12.96 ], [ 77.55, 12.86 ] ] ] } },
+{ "type": "Feature", "properties": { "ward_name": "BTM Layout", "total_tiles": 2, "green_tiles": 0, "green_cover_pct": 0.0, "rank": 10 }, "geometry": { "type": "Polygon", "coordinates": [ [ [ 77.6, 12.88 ], [ 77.66, 12.88 ], [ 77.66, 12.92 ], [ 77.6, 12.92 ], [ 77.6, 12.88 ] ] ] } },
+{ "type": "Feature", "properties": { "ward_name": "Electronic City", "total_tiles": 12, "green_tiles": 0, "green_cover_pct": 0.0, "rank": 9 }, "geometry": { "type": "Polygon", "coordinates": [ [ [ 77.6, 12.83 ], [ 77.75, 12.83 ], [ 77.75, 12.88 ], [ 77.6, 12.88 ], [ 77.6, 12.83 ] ] ] } }
+]
+}
