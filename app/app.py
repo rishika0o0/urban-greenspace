@@ -40,6 +40,9 @@ PRIORITY_CSV = os.path.join(ROOT, "data", "priority_zones.csv")
 UHI_CSV      = os.path.join(ROOT, "data", "uhi_analysis.csv")
 UHI_NDVI_PNG = os.path.join(ROOT, "models", "uhi_ndvi_scatter.png")
 UHI_NDBI_PNG = os.path.join(ROOT, "models", "uhi_ndbi_scatter.png")
+UNET_RESULTS = os.path.join(ROOT, "data", "unet_results.csv")
+UNET_PRED_DIR = os.path.join(ROOT, "data", "unet_predictions")
+MASK_DIR      = os.path.join(ROOT, "data", "masks")
 CHIP_CSV   = os.path.join(ROOT, "data", "chip_index.csv")
 BEST_MODEL = os.path.join(ROOT, "models", "best_model.pth")
 NORM_STATS = os.path.join(ROOT, "models", "norm_stats.npy")
@@ -567,6 +570,15 @@ def uhi_records():
     if not os.path.exists(UHI_CSV):
         return []
     with open(UHI_CSV, newline="") as f:
+        return list(csv.DictReader(f))
+
+
+@st.cache_data
+def unet_result_records():
+    """Per-tile U-Net IoU/Dice results; [] until 12_unet_predict.py has run."""
+    if not os.path.exists(UNET_RESULTS):
+        return []
+    with open(UNET_RESULTS, newline="") as f:
         return list(csv.DictReader(f))
 
 
@@ -1607,6 +1619,441 @@ def _render_uhi_subsection():
 
 
 # ---------------------------------------------------------------------------
+# Tab: Segmentation (U-Net pixel-level canopy masks)
+# ---------------------------------------------------------------------------
+
+def iou_color(t):
+    """Red -> green ramp for normalised IoU in [0, 1]."""
+    t = max(0.0, min(1.0, float(t)))
+    r = int(0xEF + (0x4C - 0xEF) * t)
+    g = int(0x44 + (0xAF - 0x44) * t)
+    b = int(0x44 + (0x50 - 0x44) * t)
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
+def _segmentation_explorer(records, results):
+    """Tile picker + RGB | ground-truth mask | U-Net overlay side by side."""
+    result_by_tile = {r["tile_id"]: r for r in results}
+    options = [tid for tid in result_by_tile]
+    if not options:
+        return
+    selected = st.selectbox("Select tile for segmentation explorer", options)
+
+    rec = next((r for r in records if r["tile_id"] == selected), None)
+    res = result_by_tile[selected]
+
+    # --- RGB preview from the raw chip ---
+    rgb_img = None
+    if rec is not None:
+        norm_npy = rec["npy_path"].replace("\\", os.sep)
+        npy_candidates = [norm_npy, os.path.join(ROOT, norm_npy)]
+        npy_path = next((p for p in npy_candidates if os.path.exists(p)), None)
+        if npy_path is not None:
+            chip_raw = np.load(npy_path).astype(np.float32)
+            rgb_img = make_rgb_from_chip(chip_raw, size=256)
+
+    mask_png = os.path.join(MASK_DIR, f"{selected}_mask.png")
+    pred_png = os.path.join(UNET_PRED_DIR, f"{selected}_pred.png")
+
+    col1, col2, col3 = st.columns(3)
+    with col1:
+        st.markdown('<div class="tile-subhead">Sentinel-2 RGB</div>',
+                    unsafe_allow_html=True)
+        if rgb_img is not None:
+            st.image(rgb_img, use_container_width=True)
+        elif rec is not None:
+            st.image(load_preview(rec["png_path"], size=(256, 256)),
+                     use_container_width=True)
+    with col2:
+        st.markdown('<div class="tile-subhead">NDVI Ground Truth</div>',
+                    unsafe_allow_html=True)
+        if os.path.exists(mask_png):
+            st.image(mask_png, use_container_width=True)
+        else:
+            st.info("Ground-truth mask not generated yet.")
+    with col3:
+        st.markdown('<div class="tile-subhead">U-Net Prediction</div>',
+                    unsafe_allow_html=True)
+        if os.path.exists(pred_png):
+            st.image(pred_png, use_container_width=True)
+        else:
+            st.info("U-Net prediction not generated yet.")
+
+    st.markdown(
+        f"<p style='font-size:13px;color:#e2e8f0'>"
+        f"<b>Tile:</b> {selected} &nbsp;|&nbsp; "
+        f"<b>IoU:</b> {float(res['iou']):.3f} &nbsp;|&nbsp; "
+        f"<b>Dice:</b> {float(res['dice']):.3f} &nbsp;|&nbsp; "
+        f"<b>Green pixels (pred):</b> {float(res['green_pixel_pct_pred']):.1f}%"
+        f" &nbsp;|&nbsp; "
+        f"<b>Green pixels (true):</b> {float(res['green_pixel_pct_true']):.1f}%"
+        f"</p>",
+        unsafe_allow_html=True,
+    )
+    st.caption(
+        "Green tint marks predicted-canopy pixels, red tint predicted-urban "
+        "pixels. The U-Net traces the exact shapes of parks, lakes and "
+        "tree-lined avenues instead of labelling whole 256x256 tiles."
+    )
+
+
+def _segmentation_benchmark_table(results):
+    """ResNet-18 tile classifier vs U-Net pixel segmentation comparison."""
+    mean_iou  = sum(float(r["iou"]) for r in results) / max(len(results), 1)
+    mean_dice = sum(float(r["dice"]) for r in results) / max(len(results), 1)
+
+    table_data = [
+        {
+            "Model": "ResNet-18 (tile classifier)",
+            "Accuracy": "97.63%",
+            "IoU": "N/A",
+            "Dice": "N/A",
+            "Input": "11-band 256x256 chip",
+            "Output": "Binary tile label (green / non-green)",
+        },
+        {
+            "Model": "U-Net (semantic segmentation)",
+            "Accuracy": "N/A",
+            "IoU": f"{mean_iou:.3f}",
+            "Dice": f"{mean_dice:.3f}",
+            "Input": "11-band 256x256 chip",
+            "Output": "256x256 pixel canopy mask",
+        },
+    ]
+    st.dataframe(table_data, use_container_width=True, hide_index=True)
+    st.caption(
+        "The ResNet-18 classifier assigns one label per tile, so pixel-level "
+        "IoU / Dice are not defined (N/A). The U-Net outputs a canopy mask "
+        "for every pixel, which is what the IoU / Dice metrics measure."
+    )
+
+
+def _segmentation_iou_map(results):
+    """Folium map of tiles coloured by U-Net IoU (green high, red low)."""
+    geom = chip_geometry()
+
+    m = folium.Map(
+        location=MAP_CENTER,
+        zoom_start=MAP_ZOOM,
+        tiles="CartoDB positron",
+        prefer_canvas=True,
+    )
+    folium.TileLayer(
+        tiles="https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}",
+        attr="Google Satellite",
+        name="Satellite Imagery",
+        overlay=False,
+    ).add_to(m)
+
+    iou_layer = folium.FeatureGroup(name="U-Net IoU by Tile", show=True)
+
+    ious = [float(r["iou"]) for r in results]
+    i_min, i_max = min(ious), max(ious)
+
+    for res in results:
+        tid = res["tile_id"]
+        if tid not in geom:
+            continue
+        left, right, top, bottom = (float(v) for v in geom[tid])
+        iou = float(res["iou"])
+        t = (iou - i_min) / (i_max - i_min) if i_max > i_min else 0.0
+        color = iou_color(t)
+
+        folium.Rectangle(
+            bounds=[[bottom, left], [top, right]],
+            color=color,
+            weight=0,
+            fill=True,
+            fill_color=color,
+            fill_opacity=0.6,
+            tooltip=folium.Tooltip(
+                f"{tid}<br>IoU: <b>{iou:.3f}</b> "
+                f"<br>Dice: {float(res['dice']):.3f} "
+                f"<br>Green (pred): {float(res['green_pixel_pct_pred']):.1f}%",
+                style="font-family:Inter,sans-serif;font-size:12px;",
+            ),
+        ).add_to(iou_layer)
+
+    iou_layer.add_to(m)
+    folium.LayerControl(position="topright", collapsed=True).add_to(m)
+
+    st.markdown('<div class="map-container">', unsafe_allow_html=True)
+    st_folium(m, width=None, height=560, returned_objects=[])
+    st.markdown('</div>', unsafe_allow_html=True)
+
+
+def render_segmentation_tab(records):
+    st.markdown('<div class="section-header">Pixel-Level Segmentation '
+                '(U-Net)</div>', unsafe_allow_html=True)
+    st.caption(
+        "A pure-PyTorch U-Net segments green canopy at pixel level, "
+        "replacing the blocky 256x256 tile classification with exact "
+        "canopy masks. Metrics below compare the U-Net with the "
+        "ResNet-18 tile baseline."
+    )
+
+    results = unet_result_records()
+    if not results:
+        st.info("Run 10_generate_masks.py, 11_train_unet.py and "
+                "12_unet_predict.py first")
+        return
+
+    mean_iou  = sum(float(r["iou"]) for r in results) / len(results)
+    mean_dice = sum(float(r["dice"]) for r in results) / len(results)
+    mean_cov  = (sum(float(r["green_pixel_pct_pred"]) for r in results)
+                 / len(results))
+
+    kpis = [
+        ("MEAN IOU", f"{mean_iou:.3f}",
+         "Intersection over Union", "All 169 tiles",
+         "#4CAF50", "rgba(76, 175, 80, 0.15)"),
+        ("MEAN DICE", f"{mean_dice:.3f}",
+         "F1 on pixel level", "All 169 tiles",
+         "#3b82f6", "rgba(59, 130, 246, 0.15)"),
+        ("GREEN PIXEL COVERAGE", f"{mean_cov:.1f}%",
+         "Mean predicted canopy", "Per-tile average",
+         "#f59e0b", "rgba(245, 158, 11, 0.15)"),
+    ]
+    kpi_cols = st.columns(3)
+    for col, (label, value, sub, badge, accent, badge_bg) in zip(kpi_cols, kpis):
+        with col:
+            st.markdown(f"""
+            <div class="sidebar-kpi-card" style="border-left: 3px solid {accent};background:#1E1E2E;">
+              <div class="sidebar-kpi-label">{label}</div>
+              <div class="sidebar-kpi-value" style="color:{accent};">{value}</div>
+              <div class="sidebar-kpi-sub">{sub}</div>
+              <span class="sidebar-kpi-badge" style="background:{badge_bg};color:{accent};">{badge}</span>
+            </div>
+            """, unsafe_allow_html=True)
+
+    st.markdown("<div style='margin-top:14px'></div>", unsafe_allow_html=True)
+
+    # --- Segmentation Explorer ---
+    st.markdown('<div class="section-header">Segmentation Explorer</div>',
+                unsafe_allow_html=True)
+    _segmentation_explorer(records, results)
+
+    # --- Model comparison ---
+    st.markdown("<div style='margin-top:18px'></div>", unsafe_allow_html=True)
+    st.markdown('<div class="section-header">ResNet-18 vs U-Net '
+                'Benchmark</div>', unsafe_allow_html=True)
+    _segmentation_benchmark_table(results)
+
+    # --- IoU map ---
+    st.markdown("<div style='margin-top:18px'></div>", unsafe_allow_html=True)
+    st.markdown('<div class="section-header">Tile IoU Map</div>',
+                unsafe_allow_html=True)
+    st.caption("Tiles coloured by U-Net IoU against the NDVI ground truth "
+               "(green = high agreement, red = low).")
+    _segmentation_iou_map(results)
+
+
+# ---------------------------------------------------------------------------
+# Tab: Custom AOI (draw-your-own analysis zone)
+# ---------------------------------------------------------------------------
+
+def _drawings_to_polygons(drawings):
+    """Convert st_folium draw-tool output to shapely Polygons (lon, lat)."""
+    from shapely.geometry import Polygon
+
+    polygons = []
+    for d in (drawings or []):
+        try:
+            geom = d.get("geometry") or {}
+            coords = geom.get("coordinates")
+            if coords is None:
+                continue
+            rings = coords[0] if geom.get("type") == "polygon" else coords
+            pts = [(float(c[1]), float(c[0])) for c in rings]  # (lon, lat)
+            if len(pts) >= 3:
+                poly = Polygon(pts)
+                if poly.is_valid and not poly.is_empty:
+                    polygons.append(poly)
+        except (TypeError, ValueError, KeyError, IndexError):
+            continue
+    return polygons
+
+
+def render_custom_aoi_tab(records):
+    from shapely.geometry import Point
+
+    st.markdown('<div class="section-header">Custom AOI Analysis</div>',
+                unsafe_allow_html=True)
+    st.caption(
+        "Draw a polygon or rectangle anywhere on the map (Koramangala, "
+        "Yelahanka, your own neighbourhood) to instantly get green cover "
+        "statistics for just that shape."
+    )
+
+    m = folium.Map(
+        location=MAP_CENTER,
+        zoom_start=MAP_ZOOM,
+        tiles="CartoDB positron",
+        prefer_canvas=True,
+    )
+    folium.TileLayer(
+        tiles="https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}",
+        attr="Google Satellite",
+        name="Satellite Imagery",
+        overlay=False,
+    ).add_to(m)
+
+    # Prediction tiles as a semi-transparent background layer
+    tile_layer = folium.FeatureGroup(name="Prediction Tiles (background)",
+                                     show=True)
+    for rec in records:
+        try:
+            left  = float(rec["left"])
+            right = float(rec["right"])
+            top   = float(rec["top"])
+            bottom = float(rec["bottom"])
+        except (ValueError, KeyError):
+            continue
+        is_green = rec["pred_label"] == "green"
+        folium.Rectangle(
+            bounds=[[bottom, left], [top, right]],
+            color="#4CAF50" if is_green else "#64748b",
+            weight=0,
+            fill=True,
+            fill_color="#4CAF50" if is_green else "#64748b",
+            fill_opacity=0.2,
+            tooltip=folium.Tooltip(
+                f"{rec['tile_id']}<br>"
+                f"<b>{'Green' if is_green else 'Urban'}</b> "
+                f"({float(rec['confidence']) * 100:.0f}%)",
+                style="font-family:Inter,sans-serif;font-size:12px;",
+            ),
+        ).add_to(tile_layer)
+    tile_layer.add_to(m)
+
+    # BBMP ward boundaries
+    ward_data = ward_geojson()
+    if ward_data is not None:
+        folium.GeoJson(
+            ward_data,
+            style_function=lambda _f: {
+                "fillColor": "#f59e0b",
+                "color": "#f59e0b",
+                "weight": 2,
+                "fillOpacity": 0,
+            },
+            tooltip=folium.GeoJsonTooltip(
+                fields=["ward_name"], aliases=["Ward"],
+                style="font-family:Inter,sans-serif;font-size:12px;",
+            ),
+        ).add_to(m)
+
+    # Draw tool: polygons and rectangles only
+    draw = folium.plugins.Draw(
+        draw_options={
+            "polyline": False,
+            "polygon": True,
+            "rectangle": True,
+            "circle": False,
+            "marker": False,
+            "circlemarker": False,
+        },
+        edit_options={"edit": True, "remove": True},
+    )
+    draw.add_to(m)
+
+    folium.LayerControl(position="topright", collapsed=True).add_to(m)
+
+    st.markdown('<div class="map-container">', unsafe_allow_html=True)
+    returned = st_folium(m, width=None, height=640, key="aoi_map",
+                         returned_objects=["all_drawings"])
+    st.markdown('</div>', unsafe_allow_html=True)
+
+    drawings = (returned or {}).get("all_drawings") or []
+    polygons = _drawings_to_polygons(drawings)
+
+    # Reset button
+    if st.button("Reset drawn shapes"):
+        st.session_state.pop("aoi_map", None)
+        st.rerun()
+
+    if not polygons:
+        st.info("Draw a shape on the map to see statistics")
+        return
+
+    # --- Find tile centroids inside the drawn shape(s) ---
+    inside = []
+    for rec in records:
+        try:
+            left  = float(rec["left"])
+            right = float(rec["right"])
+            top   = float(rec["top"])
+            bottom = float(rec["bottom"])
+        except (ValueError, KeyError):
+            continue
+        cx = (left + right) / 2.0
+        cy = (top + bottom) / 2.0
+        pt = Point(cx, cy)
+        if any(poly.contains(pt) for poly in polygons):
+            inside.append(rec)
+
+    if not inside:
+        st.warning("No prediction tiles fall inside the drawn shape. "
+                   "Try drawing a larger area.")
+        return
+
+    n_inside    = len(inside)
+    n_green     = sum(1 for r in inside if r["pred_label"] == "green")
+    green_pct   = n_green / n_inside * 100.0
+    tile_area_km2 = (256 * 0.01) ** 2
+    green_area  = n_green * tile_area_km2
+    total_area  = n_inside * tile_area_km2
+
+    kpis = [
+        ("TILES INSIDE", str(n_inside),
+         "Centroids within your shape",
+         f"AOI area ~{total_area:.1f} km\u00b2",
+         "#3b82f6", "rgba(59, 130, 246, 0.15)"),
+        ("GREEN TILES", str(n_green),
+         "Model-classified green canopies",
+         "ResNet-18 predictions",
+         "#22c55e", "rgba(34, 197, 94, 0.15)"),
+        ("GREEN COVER", f"{green_pct:.1f}%",
+         "Green tiles / total tiles",
+         "Custom AOI share",
+         "#4CAF50", "rgba(76, 175, 80, 0.15)"),
+        ("GREEN AREA", f"{green_area:.1f} km\u00b2",
+         "Canopy area inside the shape",
+         "10 m per pixel grid",
+         "#f59e0b", "rgba(245, 158, 11, 0.15)"),
+    ]
+    kpi_cols = st.columns(4)
+    for col, (label, value, sub, badge, accent, badge_bg) in zip(kpi_cols, kpis):
+        with col:
+            st.markdown(f"""
+            <div class="sidebar-kpi-card" style="border-left: 3px solid {accent};background:#1E1E2E;">
+              <div class="sidebar-kpi-label">{label}</div>
+              <div class="sidebar-kpi-value" style="color:{accent};">{value}</div>
+              <div class="sidebar-kpi-sub">{sub}</div>
+              <span class="sidebar-kpi-badge" style="background:{badge_bg};color:{accent};">{badge}</span>
+            </div>
+            """, unsafe_allow_html=True)
+
+    st.markdown("<div style='margin-top:14px'></div>", unsafe_allow_html=True)
+    st.markdown('<div class="section-header">Matching Tiles</div>',
+                unsafe_allow_html=True)
+    table_data = [{
+        "Tile ID":     r["tile_id"],
+        "Label":       r["pred_label"].replace("_", " ").title(),
+        "Confidence":  f"{float(r['confidence']) * 100:.1f}%",
+        "Mean NDVI":   f"{float(r.get('mean_ndvi') or 0):.3f}",
+    } for r in inside]
+    st.dataframe(table_data, use_container_width=True, hide_index=True)
+
+    st.caption(
+        "Statistics combine every drawn shape. Tile centroids "
+        "((left+right)/2, (top+bottom)/2) are tested against your polygon "
+        "with shapely. Use the draw tool's edit / delete buttons or the "
+        "Reset button above to start over."
+    )
+
+
+# ---------------------------------------------------------------------------
 # Tab: Model Report
 # ---------------------------------------------------------------------------
 
@@ -1873,9 +2320,10 @@ def main():
     change_recs = change_records()
 
     # Tabs
-    tab_map, tab_tiles, tab_change, tab_analytics, tab_eval, tab_about = st.tabs([
+    (tab_map, tab_tiles, tab_change, tab_analytics, tab_seg, tab_aoi,
+     tab_eval, tab_about) = st.tabs([
         "Map", "Tile Explorer", "Change Detection", "Analytics",
-        "Model Report", "About",
+        "Segmentation", "Custom AOI", "Model Report", "About",
     ])
 
     with tab_map:
@@ -1889,6 +2337,12 @@ def main():
 
     with tab_analytics:
         render_analytics_tab(records)
+
+    with tab_seg:
+        render_segmentation_tab(records)
+
+    with tab_aoi:
+        render_custom_aoi_tab(records)
 
     with tab_eval:
         render_eval_tab(records)
