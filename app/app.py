@@ -1853,22 +1853,49 @@ def render_segmentation_tab(records):
 # ---------------------------------------------------------------------------
 
 def _drawings_to_polygons(drawings):
-    """Convert st_folium draw-tool output to shapely Polygons (lon, lat)."""
-    from shapely.geometry import Polygon
+    """Convert st_folium draw-tool output to shapely Polygons (lon, lat).
+
+    Leaflet/st_folium GeoJSON uses [lon, lat] coordinate order and
+    capitalised type strings ("Polygon", "Rectangle", "LineString").
+    Tile centroids are stored as (lon, lat) so we keep the same order.
+    """
+    from shapely.geometry import Polygon, shape
 
     polygons = []
     for d in (drawings or []):
         try:
             geom = d.get("geometry") or {}
+            gtype = geom.get("type", "")
             coords = geom.get("coordinates")
-            if coords is None:
+            if coords is None or not gtype:
                 continue
-            rings = coords[0] if geom.get("type") == "polygon" else coords
-            pts = [(float(c[1]), float(c[0])) for c in rings]  # (lon, lat)
+
+            # Normalise type to lowercase for comparison
+            gtype_lower = gtype.lower()
+
+            if gtype_lower in ("polygon", "rectangle"):
+                # coords[0] is the outer ring; each point is [lon, lat]
+                ring = coords[0]
+                pts = [(float(c[0]), float(c[1])) for c in ring]  # (lon, lat)
+            elif gtype_lower == "linestring":
+                pts = [(float(c[0]), float(c[1])) for c in coords]
+            else:
+                # Try shapely's generic shape() for any other valid GeoJSON
+                try:
+                    poly = shape(geom)
+                    if poly.is_valid and not poly.is_empty:
+                        polygons.append(poly)
+                except Exception:
+                    pass
+                continue
+
             if len(pts) >= 3:
                 poly = Polygon(pts)
+                if not poly.is_valid:
+                    poly = poly.buffer(0)   # attempt to repair self-intersections
                 if poly.is_valid and not poly.is_empty:
                     polygons.append(poly)
+
         except (TypeError, ValueError, KeyError, IndexError):
             continue
     return polygons
