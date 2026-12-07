@@ -1,0 +1,42 @@
+{
+  "total_patches_ge_2ha": 1482,
+  "total_patch_canopy_ha": 17703.5,
+  "connected_components": 55,
+  "corridor_links_500m": 3334,
+  "largest_patch_index_pct": 0.52,
+  "effective_mesh_size_ha": 16.55,
+  "mean_nearest_link_m": 139.0,
+  "gamma_connectivity": 0.00304,
+  "top_bridge_patches": [
+    {
+      "patch_id": "P0002",
+      "area_ha": 487.7451537322757,
+      "degree": 30,
+      "bridge_score": 0.2983
+    },
+    {
+      "patch_id": "P0070",
+      "area_ha": 43.85477531436269,
+      "degree": 6,
+      "bridge_score": 0.2974
+    },
+    {
+      "patch_id": "P0267",
+      "area_ha": 12.086803082579078,
+      "degree": 5,
+      "bridge_score": 0.2951
+    },
+    {
+      "patch_id": "P0369",
+      "area_ha": 8.672545179698693,
+      "degree": 7,
+      "bridge_score": 0.2896
+    },
+    {
+      "patch_id": "P0064",
+      "area_ha": 50.11616258285195,
+      "degree": 8,
+      "bridge_score": 0.2847
+    }
+  ]
+}

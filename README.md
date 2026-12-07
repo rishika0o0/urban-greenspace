@@ -16,27 +16,32 @@ The dashboard features an interactive Folium map with prediction overlays, an ND
 
 ```
 green-space-classifier/
-├── 01_gee_extractor.py       # Stage 1 — Google Earth Engine data export
-├── 02_tile_generator.py      # Stage 2 — 256×256 chip generation
-├── 03_label_generator.py     # Stage 3 — NDVI-threshold auto-labelling
-├── 04_train.py               # Stage 4 — ResNet-18 model training
-├── 05_evaluate.py            # Stage 5 — Evaluation & metrics
+├── 01_gee_extractor.py            # Stage 1  — Google Earth Engine data export
+├── 02_tile_generator.py           # Stage 2  — 256×256 chip generation
+├── 03_label_generator.py          # Stage 3  — NDVI-threshold auto-labelling
+├── 04_train.py                    # Stage 4  — ResNet-18 model training
+├── 05_evaluate.py                 # Stage 5  — Evaluation & metrics
+├── 06_change_detection.py         # Stage 6  — Multi-year change detection (2019 vs 2024)
+├── 07_ward_analysis.py            # Stage 7  — BBMP ward green-cover spatial join
+├── 08_spectral_indices.py         # Stage 8  — NDBI / NDWI fusion & priority zones
+├── 09_uhi_analysis.py             # Stage 9  — Urban Heat Island (LST proxy) analysis
+├── 10_generate_masks.py           # Stage 10 — Binary pixel mask generation
+├── 11_train_unet.py               # Stage 11 — Binary U-Net segmentation training
+├── 12_unet_predict.py             # Stage 12 — Binary U-Net inference & IoU/Dice
+├── 13_generate_multiclass_masks.py# Stage 13 — 5-class spectral masks + spatial CV folds
+├── 14_train_multiclass_unet.py    # Stage 14 — 5-class 10-band U-Net (no NDVI leakage)
+├── 15_predict_multiclass_unet.py  # Stage 15 — 5-class inference & confusion matrix
+├── 16_lakes_and_connectivity.py   # Stage 16 — Lake buffers (NDCI) & NetworkX corridors
+├── 17_gee_multitemporal_lst.py    # Stage 17 — Multi-year S2 + Landsat 8/9 LST exporter
+├── 18_green_equity.py             # Stage 18 — 24-zone WHO equity & 3-30-300 walkability
+├── .streamlit/config.toml         # Native dark GIS Streamlit theme
 ├── app/
-│   └── app.py                # Stage 6 — Streamlit dashboard
-├── data/
-│   ├── bengaluru_s2_ndvi_composite_feb_apr_2024.tif   # (not tracked — large)
-│   ├── chip_index.csv
-│   └── chips/
-│       ├── images/           # .npy chip arrays  (not tracked — large)
-│       └── previews/         # RGB preview PNGs  (not tracked — large)
-├── models/
-│   ├── best_model.pth        # Best checkpoint   (not tracked — large)
-│   ├── norm_stats.npy        # Normalisation stats (not tracked)
-│   ├── train_log.csv         # Per-epoch metrics
-│   ├── predictions.csv       # All tile predictions
-│   ├── evaluation_report.png # Confusion matrix & F1 charts
-│   └── training_curves.png   # Loss & accuracy curves
-└── .gitignore
+│   ├── app.py                     # 5-workspace Streamlit GIS dashboard
+│   ├── aoi_engine.py              # 10m AOI clipping, geocoder, upload & live inference
+│   ├── canopy_copilot.py          # Structured NL data copilot
+│   └── brief_generator.py         # Print-ready HTML/PDF executive brief generator
+├── index.html / app.js / style.css# Static landing & interactive threshold simulator
+└── requirements.txt
 ```
 
 ---
@@ -92,11 +97,13 @@ green-space-classifier/
 - Saves `evaluation_report.png`, `predictions.csv`, and `prediction_grid.png`
 
 ### Stage 6 — Streamlit Dashboard (`app/app.py`)
-- Production-grade dark-theme UI with custom CSS (Inter font, dark sidebar)
-- Interactive Folium map — prediction overlay + NDVI heatmap layer
-- Styled HTML popups on tile click (classification, confidence, NDVI, validation badge)
-- Sidebar: layer controls, NDVI heatmap legend, confidence threshold, KPI cards, export
-- Tabs: Map · Tile Explorer · Model Report · About
+- Unified dark-theme GIS interface (`CartoDB dark_matter` maps + interactive Altair vector charts)
+- 5 top-level workspaces (`st.segmented_control`):
+  - **Overview & Map**: Prediction Map, 24-Zone Green Equity (WHO 9 m²/capita & 3-30-300), and Change Detection (`DualMap` synced 2019 vs 2024)
+  - **AI Models**: 5-Class (10-band Spatial CV) & Binary U-Net Segmentation, Tile Explorer with Grad-CAM, and Model Report
+  - **Urban Ecology**: 56 Lakes (NDCI algal risk, 100 m / 300 m riparian buffers), `NetworkX` Canopy Corridors, UHI Analytics, and Afforestation Cooling Simulator
+  - **Custom AOI Lab**: 26-locality search, landmark presets, 10 m sub-tile clipping, custom `.tif`/`.npy` upload, live ResNet/U-Net inference, and GeoJSON export
+  - **Copilot & Briefs**: Structured NL Copilot (*Ask Bengaluru Canopy*), 1-click printable HTML/PDF Executive Brief, and Data Provenance audit
 
 ---
 
@@ -137,8 +144,7 @@ source venv/bin/activate
 
 ### 3. Install dependencies
 ```bash
-pip install torch torchvision rasterio geopandas earthengine-api \
-            streamlit folium streamlit-folium matplotlib pillow
+pip install -r requirements.txt
 ```
 
 ### 4. Run the full pipeline

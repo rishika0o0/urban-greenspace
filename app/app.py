@@ -19,8 +19,10 @@ import torch.nn.functional as F
 import torchvision.models as models
 import streamlit as st
 import folium
+import folium.plugins
 from streamlit_folium import st_folium
 from PIL import Image
+import altair as alt
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.cm as cm
@@ -43,6 +45,22 @@ UHI_NDBI_PNG = os.path.join(ROOT, "models", "uhi_ndbi_scatter.png")
 UNET_RESULTS = os.path.join(ROOT, "data", "unet_results.csv")
 UNET_PRED_DIR = os.path.join(ROOT, "data", "unet_predictions")
 MASK_DIR      = os.path.join(ROOT, "data", "masks")
+TIF_PATH      = os.path.join(ROOT, "data", "bengaluru_s2_ndvi_composite_feb_apr_2024.tif")
+MC_RESULTS    = os.path.join(ROOT, "data", "unet_mc_results.csv")
+MC_PRED_DIR   = os.path.join(ROOT, "data", "unet_mc_predictions")
+MC_MASK_DIR   = os.path.join(ROOT, "data", "multiclass_masks")
+MC_BEST_MODEL = os.path.join(ROOT, "models", "unet_mc_best.pth")
+MC_NORM_STATS = os.path.join(ROOT, "models", "mc_norm_stats.npy")
+MC_CONF_PNG   = os.path.join(ROOT, "models", "unet_mc_confusion.png")
+MC_CURVE_PNG  = os.path.join(ROOT, "models", "unet_mc_training_curves.png")
+MC_LOG_CSV    = os.path.join(ROOT, "models", "unet_mc_train_log.csv")
+WARD_EQUITY_CSV     = os.path.join(ROOT, "data", "ward_equity.csv")
+WARD_EQUITY_GEOJSON = os.path.join(ROOT, "data", "ward_equity.geojson")
+LAKE_CSV      = os.path.join(ROOT, "data", "lake_health.csv")
+LAKE_GEOJSON  = os.path.join(ROOT, "data", "lakes.geojson")
+ECOLOGY_JSON  = os.path.join(ROOT, "data", "ecology_summary.json")
+PATCH_GEOJSON = os.path.join(ROOT, "data", "canopy_patches.geojson")
+GAP_GEOJSON   = os.path.join(ROOT, "data", "corridor_gaps.geojson")
 CHIP_CSV   = os.path.join(ROOT, "data", "chip_index.csv")
 BEST_MODEL = os.path.join(ROOT, "models", "best_model.pth")
 NORM_STATS = os.path.join(ROOT, "models", "norm_stats.npy")
@@ -66,13 +84,22 @@ CUSTOM_CSS = """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
 
-html, body, [class*="css"], [data-testid="stAppViewContainer"], .main, .main .block-container {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    background-color: #0a171d !important;
-    color: #94a3b8 !important;
+:root {
+    --bg-canvas: #091318;
+    --bg-surface: #0f1f26;
+    --bg-elevated: #142832;
+    --border-subtle: rgba(148, 163, 184, 0.14);
+    --accent-emerald: #34d399;
+    --text-primary: #f1f5f9;
+    --text-muted: #94a3b8;
 }
 
-/* Hide default streamlit header chrome, but KEEP sidebar controls visible */
+html, body, [class*="css"], [data-testid="stAppViewContainer"], .main, .main .block-container {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--bg-canvas) !important;
+    color: var(--text-muted) !important;
+}
+
 #MainMenu        { visibility: hidden; display: none; }
 footer           { visibility: hidden; display: none; }
 [data-testid="stDeployButton"] { visibility: hidden; display: none; }
@@ -80,106 +107,101 @@ footer           { visibility: hidden; display: none; }
 
 header[data-testid="stHeader"] {
     background: transparent !important;
-    z-index: 9999 !important;
-}
-
-[data-testid="stToolbar"] {
-    visibility: visible !important;
-    display: flex !important;
-}
-
-[data-testid="stExpandSidebarButton"],
-[data-testid="collapsedControl"] {
-    visibility: visible !important;
-    display: flex !important;
-    position: fixed !important;
-    top: 14px !important;
-    left: 14px !important;
-    z-index: 999999 !important;
-    background: #0d1e26 !important;
-    border: 1px solid #4ade80 !important;
-    border-radius: 8px !important;
-    padding: 6px 10px !important;
-    box-shadow: 0 4px 14px rgba(74, 222, 128, 0.3) !important;
-    cursor: pointer !important;
-}
-[data-testid="stExpandSidebarButton"] svg,
-[data-testid="collapsedControl"] svg {
-    color: #4ade80 !important;
-    stroke: #4ade80 !important;
-    fill: #4ade80 !important;
 }
 
 .block-container {
-    padding-top: 1rem !important;
+    padding-top: 0.9rem !important;
     padding-bottom: 2rem !important;
     max-width: 100% !important;
 }
 
-/* ---- Top banner (Matte Slate Card) ---- */
-.top-banner {
-    background: #0d1e26;
-    border-radius: 8px;
-    padding: 24px 30px;
-    margin-bottom: 22px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    position: relative;
-    overflow: hidden;
-}
-.banner-badge {
-    display: inline-block;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    color: #8fae9b;
-    font-size: 11px;
-    font-weight: 500;
-    letter-spacing: 1.5px;
-    padding: 4px 12px;
-    border-radius: 4px;
-    margin-bottom: 12px;
-    text-transform: uppercase;
-}
-.banner-title {
-    font-size: 26px;
-    font-weight: 600;
-    color: #f8fafc;
-    margin: 4px 0 8px 0;
-    line-height: 1.25;
-    letter-spacing: -0.4px;
-}
-.banner-subtitle {
-    font-size: 13.5px;
-    color: #94a3b8;
-    font-weight: 400;
-    max-width: 680px;
-    line-height: 1.6;
-}
-.banner-meta {
-    margin-top: 16px;
+/* ---- Unified 64px Command Bar ---- */
+.ci-command-bar {
     display: flex;
-    gap: 10px;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    padding: 12px 18px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+}
+.ci-cmd-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.ci-accent-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--accent-emerald);
+    box-shadow: 0 0 8px rgba(52, 211, 153, 0.55);
+    flex-shrink: 0;
+}
+.ci-header-title {
+    font-size: 19px;
+    font-weight: 650;
+    color: var(--text-primary);
+    letter-spacing: -0.3px;
+    margin: 0;
+    line-height: 1.2;
+}
+.ci-header-subtitle {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin: 2px 0 0 0;
+}
+.ci-cmd-pills {
+    display: flex;
+    gap: 8px;
+    align-items: center;
     flex-wrap: wrap;
 }
 .banner-pill {
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 4px;
+    background: rgba(148, 163, 184, 0.08);
+    border: 1px solid var(--border-subtle);
+    border-radius: 5px;
     padding: 4px 10px;
     font-size: 11px;
     color: #cbd5e1;
-    font-weight: 450;
+    font-weight: 500;
+}
+.prov-badge-real {
+    display: inline-block;
+    background: rgba(52, 211, 153, 0.14);
+    border: 1px solid rgba(52, 211, 153, 0.35);
+    color: #34d399;
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 4px;
+    margin-bottom: 8px;
+}
+.prov-badge-proxy {
+    display: inline-block;
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    color: #fbbf24;
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 4px;
+    margin-bottom: 8px;
 }
 
 /* ---- Section headers ---- */
 .section-header {
-    font-size: 12px;
-    font-weight: 600;
-    color: #8fae9b;
+    font-size: 11.5px;
+    font-weight: 650;
+    color: var(--accent-emerald);
     letter-spacing: 1px;
     text-transform: uppercase;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid var(--border-subtle);
     padding-bottom: 6px;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
     margin-top: 8px;
 }
 
@@ -187,17 +209,17 @@ header[data-testid="stHeader"] {
 .map-container {
     border-radius: 8px;
     overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--border-subtle);
 }
 
 /* ---- Sidebar refinement ---- */
 [data-testid="stSidebar"] {
-    background-color: #071217 !important;
-    border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
+    background-color: #060e12 !important;
+    border-right: 1px solid var(--border-subtle) !important;
 }
 .sidebar-section {
-    background: #0d1b22;
-    border: 1px solid rgba(255, 255, 255, 0.07);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
     border-radius: 6px;
     padding: 12px 14px;
     margin-bottom: 12px;
@@ -213,41 +235,41 @@ header[data-testid="stHeader"] {
 [data-testid="stSidebar"] p,
 [data-testid="stSidebar"] label,
 [data-testid="stSidebar"] .stCaption {
-    color: #8ca3af !important;
+    color: #94a3b8 !important;
 }
 
 .status-pill {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 4px;
+    background: rgba(52, 211, 153, 0.08);
+    border: 1px solid rgba(52, 211, 153, 0.22);
+    border-radius: 5px;
     padding: 5px 12px;
     font-size: 11px;
     font-weight: 500;
-    color: #cbd5e1;
+    color: #e2e8f0;
     margin-bottom: 14px;
 }
 .status-dot {
     width: 6px; height: 6px;
-    background: #8fae9b;
+    background: var(--accent-emerald);
     border-radius: 50%;
     flex-shrink: 0;
 }
 
-/* ---- Sidebar KPI cards (Matte Vertical Stack) ---- */
+/* ---- Unified KPI Cards ---- */
 .sidebar-kpi-card {
-    background: #0d1b22;
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    border-radius: 6px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
     padding: 12px 14px;
     margin-bottom: 8px;
     box-shadow: none;
     transition: border-color 0.2s ease;
 }
 .sidebar-kpi-card:hover {
-    border-color: rgba(255, 255, 255, 0.16);
+    border-color: rgba(52, 211, 153, 0.35);
 }
 .sidebar-kpi-label {
     font-size: 9.5px;
@@ -582,6 +604,175 @@ def unet_result_records():
         return list(csv.DictReader(f))
 
 
+@st.cache_resource
+def load_mc_unet():
+    """Load 10-band 5-class U-Net + normalisation stats if available."""
+    if not (os.path.exists(MC_BEST_MODEL) and os.path.exists(MC_NORM_STATS)):
+        return None, None
+    try:
+        import importlib.util as _ilu
+        mod_path = os.path.join(ROOT, "14_train_multiclass_unet.py")
+        spec = _ilu.spec_from_file_location("_mc_unet_mod", mod_path)
+        mod = _ilu.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        ckpt = torch.load(MC_BEST_MODEL, map_location="cpu", weights_only=False)
+        model = mod.MultiClassUNet(
+            in_ch=int(ckpt.get("num_bands", 10)),
+            num_classes=int(ckpt.get("num_classes", 5)),
+            base=int(ckpt.get("base_ch", 24)),
+        )
+        model.load_state_dict(ckpt["model_state_dict"])
+        model.eval()
+        stats = np.load(MC_NORM_STATS, allow_pickle=True).item()
+        return model, stats
+    except Exception:
+        return None, None
+
+
+@st.cache_data
+def mc_unet_records():
+    if not os.path.exists(MC_RESULTS):
+        return []
+    with open(MC_RESULTS, newline="") as f:
+        return list(csv.DictReader(f))
+
+
+@st.cache_data
+def lake_records():
+    if not os.path.exists(LAKE_CSV):
+        return []
+    with open(LAKE_CSV, newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+@st.cache_data
+def lake_geojson():
+    if not os.path.exists(LAKE_GEOJSON):
+        return None
+    with open(LAKE_GEOJSON, encoding="utf-8") as f:
+        return json.load(f)
+
+
+@st.cache_data
+def ecology_summary():
+    if not os.path.exists(ECOLOGY_JSON):
+        return None
+    with open(ECOLOGY_JSON, encoding="utf-8") as f:
+        return json.load(f)
+
+
+@st.cache_data
+def canopy_patch_geojson():
+    if not os.path.exists(PATCH_GEOJSON):
+        return None
+    with open(PATCH_GEOJSON, encoding="utf-8") as f:
+        return json.load(f)
+
+
+@st.cache_data
+def corridor_gap_geojson():
+    if not os.path.exists(GAP_GEOJSON):
+        return None
+    with open(GAP_GEOJSON, encoding="utf-8") as f:
+        return json.load(f)
+
+
+@st.cache_data
+def ward_equity_records():
+    if not os.path.exists(WARD_EQUITY_CSV):
+        return []
+    with open(WARD_EQUITY_CSV, newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+@st.cache_data
+def ward_equity_geojson():
+    if not os.path.exists(WARD_EQUITY_GEOJSON):
+        return None
+    with open(WARD_EQUITY_GEOJSON, encoding="utf-8") as f:
+        return json.load(f)
+
+
+@st.cache_data
+def mc_train_log_records():
+    if not os.path.exists(MC_LOG_CSV):
+        return []
+    with open(MC_LOG_CSV, newline="") as f:
+        return list(csv.DictReader(f))
+
+
+DARK_TILES = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
+DARK_REF_TILES = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
+DARK_ATTR = "Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ"
+LIGHT_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+LIGHT_ATTR = "&copy; OpenStreetMap contributors"
+
+
+def make_dark_map(location=MAP_CENTER, zoom_start=MAP_ZOOM):
+    """Create a dark-first Folium map using key-free Esri Dark Gray + Satellite/OSM layers."""
+    m = folium.Map(
+        location=location,
+        zoom_start=zoom_start,
+        tiles=DARK_TILES,
+        attr=DARK_ATTR,
+        prefer_canvas=True,
+    )
+    folium.TileLayer(
+        tiles=DARK_REF_TILES,
+        attr=DARK_ATTR,
+        name="Dark Place Labels",
+        overlay=True,
+        show=True,
+    ).add_to(m)
+    folium.TileLayer(
+        tiles="https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}",
+        attr="Google Satellite",
+        name="Satellite Imagery",
+        overlay=False,
+    ).add_to(m)
+    folium.TileLayer(
+        tiles="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        attr="Tiles &copy; Esri",
+        name="Esri World Imagery",
+        overlay=False,
+    ).add_to(m)
+    folium.TileLayer(
+        tiles=LIGHT_TILES,
+        attr=LIGHT_ATTR,
+        name="OpenStreetMap",
+        overlay=False,
+    ).add_to(m)
+    return m
+
+
+def provenance_badge(kind: str, label: str):
+    cls = "prov-badge-real" if kind == "real" else "prov-badge-proxy"
+    st.markdown(f'<span class="{cls}">{label}</span>', unsafe_allow_html=True)
+
+
+def style_altair(chart: alt.Chart) -> alt.Chart:
+    """Apply unified dark GIS theme to an Altair chart."""
+    return (
+        chart.configure(background="transparent")
+        .configure_axis(
+            gridColor="rgba(148, 163, 184, 0.12)",
+            domainColor="rgba(148, 163, 184, 0.25)",
+            tickColor="rgba(148, 163, 184, 0.25)",
+            labelColor="#94a3b8",
+            titleColor="#e2e8f0",
+        )
+        .configure_legend(
+            labelColor="#cbd5e1",
+            titleColor="#f1f5f9",
+            fillColor="#0f1f26",
+            strokeColor="rgba(148, 163, 184, 0.14)",
+            padding=8,
+            cornerRadius=6,
+        )
+        .configure_title(color="#f1f5f9", fontSize=13, anchor="start")
+    )
+
+
 @st.cache_data
 def chip_geometry():
     """tile_id -> (left, right, top, bottom) from the chip index."""
@@ -723,19 +914,7 @@ def records_to_csv_bytes(records):
 # ---------------------------------------------------------------------------
 
 def build_map(records, show_ndvi=False, show_preds=True, min_conf=0.0):
-    m = folium.Map(
-        location=MAP_CENTER,
-        zoom_start=MAP_ZOOM,
-        tiles="CartoDB positron",
-        prefer_canvas=True,
-    )
-
-    folium.TileLayer(
-        tiles="https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}",
-        attr="Google Satellite",
-        name="Satellite Imagery",
-        overlay=False,
-    ).add_to(m)
+    m = make_dark_map(location=MAP_CENTER, zoom_start=MAP_ZOOM)
 
     pred_layer = folium.FeatureGroup(name="Green Space Predictions", show=show_preds)
     ndvi_layer = folium.FeatureGroup(name="NDVI Vegetation Index",   show=show_ndvi)
@@ -970,16 +1149,18 @@ def render_sidebar(records):
         </div>
         """, unsafe_allow_html=True)
 
-        # Back to landing page button
-        st.markdown("""
-        <a href="http://localhost:3000" target="_self" class="back-landing-btn" id="sidebar-back-landing" title="Return to Landing Page">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="19" y1="12" x2="5" y2="12"></line>
-            <polyline points="12 19 5 12 12 5"></polyline>
-          </svg>
-          <span>&larr; Back to Landing Page</span>
-        </a>
-        """, unsafe_allow_html=True)
+        # Back to landing page button (shown only if LANDING_URL is configured)
+        landing_url = os.environ.get("LANDING_URL", "").strip()
+        if landing_url:
+            st.markdown(f"""
+            <a href="{landing_url}" target="_self" class="back-landing-btn" id="sidebar-back-landing" title="Return to Landing Page">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="19" y1="12" x2="5" y2="12"></line>
+                <polyline points="12 19 5 12 12 5"></polyline>
+              </svg>
+              <span>&larr; Project Landing Page</span>
+            </a>
+            """, unsafe_allow_html=True)
 
         # === SIDEBAR CONTROL PANEL ===
         st.markdown("""
@@ -1216,13 +1397,108 @@ CHANGE_STYLES = {
 }
 
 
+def render_equity_section():
+    """24-Zone Green Equity, WHO 9 m2/capita & 3-30-300 Park Walkability Scorecard."""
+    import pandas as pd
+
+    eq = ward_equity_records()
+    eq_gj = ward_equity_geojson()
+    if not eq:
+        st.info("Run `18_green_equity.py` to generate 24-zone green equity & 3-30-300 metrics.")
+        return
+
+    st.markdown('<div class="section-header">24-Zone Green Equity &amp; 3-30-300 Scorecard</div>',
+                unsafe_allow_html=True)
+    provenance_badge("real", "Measured 10 m Sentinel-2 Canopy + Synthetic/Census Zone Population")
+
+    df_eq = pd.DataFrame(eq)
+    for col in ("green_cover_pct", "dense_canopy_pct", "dense_m2_per_capita", "green_m2_per_capita", "mean_park_dist_m", "within_300m_pct", "equity_3_30_300_score"):
+        df_eq[col] = pd.to_numeric(df_eq[col], errors="coerce")
+
+    n_who = int((df_eq["dense_m2_per_capita"] >= 9.0).sum())
+    mean_dist = float(df_eq["mean_park_dist_m"].mean())
+    mean_300 = float(df_eq["within_300m_pct"].mean())
+    best_zone = df_eq.sort_values("equity_3_30_300_score", ascending=False).iloc[0]["ward_name"]
+
+    kpis = [
+        ("WHO 9 m\u00b2/CAPITA", f"{n_who} / {len(df_eq)} zones", "Dense canopy >= 9 m\u00b2/resident",
+         "WHO urban green standard", "#34d399", "rgba(52, 211, 153, 0.14)"),
+        ("AVG PARK DISTANCE", f"{mean_dist:.0f} m", f"{mean_300:.1f}% within 300 m",
+         "3-30-300 walkability", "#38bdf8", "rgba(56, 189, 248, 0.14)"),
+        ("TOP 3-30-300 ZONE", str(best_zone), f"Lowest: {df_eq.sort_values('equity_3_30_300_score').iloc[0]['ward_name']}",
+         "Canopy + proximity score", "#f59e0b", "rgba(245, 158, 11, 0.14)"),
+    ]
+    for col, (label, val, sub, badge, accent, bg) in zip(st.columns(3), kpis):
+        with col:
+            st.markdown(f"""
+            <div class="sidebar-kpi-card" style="border-left: 3px solid {accent};">
+              <div class="sidebar-kpi-label">{label}</div>
+              <div class="sidebar-kpi-value" style="color:{accent};">{val}</div>
+              <div class="sidebar-kpi-sub">{sub}</div>
+              <span class="sidebar-kpi-badge" style="background:{bg};color:{accent};">{badge}</span>
+            </div>
+            """, unsafe_allow_html=True)
+
+    c_map, c_chart = st.columns([1.15, 1])
+    with c_map:
+        if eq_gj:
+            m_eq = make_dark_map(location=MAP_CENTER, zoom_start=MAP_ZOOM)
+            folium.GeoJson(
+                eq_gj,
+                name="3-30-300 Equity Score",
+                style_function=lambda f: {
+                    "fillColor": "#34d399" if float(f["properties"].get("equity_3_30_300_score", 0)) >= 80
+                    else ("#38bdf8" if float(f["properties"].get("equity_3_30_300_score", 0)) >= 70 else "#ef4444"),
+                    "color": "#94a3b8",
+                    "weight": 1.2,
+                    "fillOpacity": 0.45,
+                },
+                tooltip=folium.GeoJsonTooltip(
+                    fields=["ward_name", "dense_canopy_pct", "dense_m2_per_capita", "mean_park_dist_m", "equity_3_30_300_score"],
+                    aliases=["Zone", "Dense Canopy %", "Dense m²/Capita", "Mean Park Dist (m)", "3-30-300 Score"],
+                ),
+            ).add_to(m_eq)
+            folium.LayerControl(position="topright", collapsed=True).add_to(m_eq)
+            st.markdown('<div class="map-container">', unsafe_allow_html=True)
+            st_folium(m_eq, width=None, height=430, returned_objects=[])
+            st.markdown('</div>', unsafe_allow_html=True)
+
+    with c_chart:
+        bar = alt.Chart(df_eq).mark_bar(cornerRadiusEnd=3).encode(
+            x=alt.X("dense_m2_per_capita:Q", title="Dense Canopy (m² per resident)"),
+            y=alt.Y("ward_name:N", sort="-x", title=None),
+            color=alt.condition(
+                alt.datum.dense_m2_per_capita >= 9.0,
+                alt.value("#34d399"),
+                alt.value("#ef4444"),
+            ),
+            tooltip=["ward_name", "dense_canopy_pct", "dense_m2_per_capita", "mean_park_dist_m", "equity_3_30_300_score"],
+        )
+        rule = alt.Chart(pd.DataFrame({"who": [9.0]})).mark_rule(
+            color="#f59e0b", strokeDash=[5, 4], strokeWidth=2
+        ).encode(x="who:Q")
+        st.altair_chart(
+            style_altair((bar + rule).properties(height=430, title="Dense Canopy m²/Resident vs WHO 9 m² Target")),
+            use_container_width=True,
+        )
+
+
 def render_change_tab(records, change_recs):
     st.markdown('<div class="section-header">Multi-Year Change Detection (2019 vs 2024)</div>',
                 unsafe_allow_html=True)
-    st.caption(
-        "Simulated 5-year canopy change across the Bengaluru AOI. Red tiles lost "
-        "canopy since 2019, green tiles gained vegetation. Click a tile for detail."
-    )
+    is_real = bool(change_recs and change_recs[0].get("source") == "measured_s2_2019")
+    if is_real:
+        provenance_badge("real", "Measured Sentinel-2 SR (Feb-Apr 2019 vs Feb-Apr 2024, 10 m)")
+        st.caption(
+            "Real 5-year canopy change computed from 2019 and 2024 Sentinel-2 Level-2A "
+            "composites across Greater Bengaluru. Red tiles dropped from green to urban."
+        )
+    else:
+        provenance_badge("proxy", "Simulated 2019 Baseline (Run 17_gee_multitemporal_lst.py for real 2019 GEE composite)")
+        st.caption(
+            "5-year canopy transition across Greater Bengaluru. Red tiles lost "
+            "canopy since 2019, green tiles gained vegetation."
+        )
 
     if not change_recs:
         st.info("Run 06_change_detection.py first")
@@ -1232,7 +1508,6 @@ def render_change_tab(records, change_recs):
     counts = {c: sum(1 for r in change_recs if r["change_type"] == c)
               for c in CHANGE_STYLES}
 
-    # --- KPI cards (sidebar-kpi-card CSS) ---
     kpis = [
         ("CANOPY LOST",  f"{counts['canopy_loss']}",
          f"{counts['canopy_loss'] / n_total * 100:.1f}% of {n_total} tiles",
@@ -1258,23 +1533,42 @@ def render_change_tab(records, change_recs):
             """, unsafe_allow_html=True)
 
     st.markdown("<div style='margin-top:14px'></div>", unsafe_allow_html=True)
-
-    # --- Folium map (build_map pattern) ---
-    geom = chip_geometry()
-
-    m = folium.Map(
-        location=MAP_CENTER,
-        zoom_start=MAP_ZOOM,
-        tiles="CartoDB positron",
-        prefer_canvas=True,
+    view_mode = st.radio(
+        "Map view",
+        ["Transition Overlay", "Side-by-Side Synced DualMap (2019 vs 2024)"],
+        horizontal=True,
+        key="chg_view_mode",
     )
 
-    folium.TileLayer(
-        tiles="https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}",
-        attr="Google Satellite",
-        name="Satellite Imagery",
-        overlay=False,
-    ).add_to(m)
+    geom = chip_geometry()
+    if view_mode.startswith("Side-by-Side"):
+        dm = folium.plugins.DualMap(location=MAP_CENTER, zoom_start=MAP_ZOOM, tiles=DARK_TILES, attr=DARK_ATTR)
+        for rec in change_recs:
+            tid = rec["tile_id"]
+            if tid not in geom:
+                continue
+            left, right, top, bottom = (float(v) for v in geom[tid])
+            g19 = rec["label_2019"] == "green"
+            g24 = rec["label_2024"] == "green"
+            folium.Rectangle(
+                bounds=[[bottom, left], [top, right]],
+                color="#22c55e" if g19 else "#475569", weight=0.5,
+                fill=True, fill_color="#22c55e" if g19 else "#475569", fill_opacity=0.45,
+                tooltip=f"2019: {rec['label_2019']} ({tid})",
+            ).add_to(dm.m1)
+            folium.Rectangle(
+                bounds=[[bottom, left], [top, right]],
+                color="#34d399" if g24 else "#475569", weight=0.5,
+                fill=True, fill_color="#34d399" if g24 else "#475569", fill_opacity=0.45,
+                tooltip=f"2024: {rec['label_2024']} ({tid})",
+            ).add_to(dm.m2)
+        st.caption("Left: 2019 canopy state | Right: 2024 canopy state (pan/zoom synced)")
+        st.markdown('<div class="map-container">', unsafe_allow_html=True)
+        st_folium(dm, width=None, height=560, returned_objects=[])
+        st.markdown('</div>', unsafe_allow_html=True)
+        return
+
+    m = make_dark_map(location=MAP_CENTER, zoom_start=MAP_ZOOM)
 
     change_layer = folium.FeatureGroup(name="Canopy Change (2019-2024)", show=True)
 
@@ -1342,6 +1636,27 @@ def render_change_tab(records, change_recs):
     st_folium(m, width=None, height=640, returned_objects=[])
     st.markdown('</div>', unsafe_allow_html=True)
 
+    if is_real:
+        st.markdown("<div style='margin-top:16px'></div>", unsafe_allow_html=True)
+        st.markdown('<div class="section-header">Top-10 Canopy Loss Hotspots (Measured 2019 &rarr; 2024)</div>',
+                    unsafe_allow_html=True)
+        loss_sorted = sorted(
+            change_recs,
+            key=lambda r: float(r.get("delta_ndvi") or 0),
+        )[:10]
+        st.dataframe([
+            {
+                "Tile ID": r["tile_id"],
+                "Change Type": r["change_type"].replace("_", " ").title(),
+                "NDVI 2019": float(r["ndvi_2019"]),
+                "NDVI 2024": float(r["ndvi_2024"]),
+                "Delta NDVI": float(r["delta_ndvi"]),
+                "10m Pixel Loss %": float(r["pixel_loss_pct"]),
+                "10m Pixel Gain %": float(r["pixel_gain_pct"]),
+            }
+            for r in loss_sorted
+        ], use_container_width=True, hide_index=True)
+
 
 # ---------------------------------------------------------------------------
 # Tab: Analytics (NDBI / NDWI spectral fusion + priority zones)
@@ -1391,18 +1706,7 @@ def render_analytics_tab(records):
 
     v_min, v_max = spec_values()
 
-    m = folium.Map(
-        location=MAP_CENTER,
-        zoom_start=MAP_ZOOM,
-        tiles="CartoDB positron",
-        prefer_canvas=True,
-    )
-    folium.TileLayer(
-        tiles="https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}",
-        attr="Google Satellite",
-        name="Satellite Imagery",
-        overlay=False,
-    ).add_to(m)
+    m = make_dark_map(location=MAP_CENTER, zoom_start=MAP_ZOOM)
 
     index_layer = folium.FeatureGroup(
         name=f"{index_choice} Heatmap", show=True)
@@ -1503,48 +1807,45 @@ def render_analytics_tab(records):
     # --- (B.5) UHI analysis subsection -------------------------------------
     _render_uhi_subsection()
 
-    # --- (C) NDVI vs NDBI scatter -------------------------------------------
+    # --- (B.6) Interactive Afforestation & Cooling Simulator ---------------
+    _render_cooling_simulator(spec, priority)
+
+    # --- (C) Interactive Altair NDVI vs NDBI scatter -----------------------
+    import pandas as pd
     st.markdown("<div style='margin-top:18px'></div>", unsafe_allow_html=True)
     st.markdown('<div class="section-header">NDVI vs NDBI Correlation</div>',
                 unsafe_allow_html=True)
 
     pred_label_by_tile = {r["tile_id"]: r["pred_label"] for r in records}
-
-    label_by_tile = {
-        tid: pred_label_by_tile.get(tid, "non_green") for tid in spec_by_tile
-    }
-
-    xs, ys, colors = [], [], []
-    for tid, srec in spec_by_tile.items():
-        xs.append(float(srec["mean_ndbi"]))
-        ys.append(float(srec["mean_ndvi"]))
-        colors.append("#22c55e" if label_by_tile[tid] == "green" else "#64748b")
-
-    fig, ax = plt.subplots(figsize=(7.5, 4.8), dpi=110)
-    fig.set_facecolor("#0d1e26")
-    ax.set_facecolor("#0d1e26")
-    ax.scatter(xs, ys, c=colors, s=22, alpha=0.85, edgecolors="none")
-    ax.set_xlabel("Mean NDBI (built-up)", color="#e2e8f0")
-    ax.set_ylabel("Mean NDVI (vegetation)", color="#e2e8f0")
-    ax.set_title("NDVI vs NDBI", color="#e2e8f0")
-    ax.tick_params(colors="#94a3b8")
-    for spine in ax.spines.values():
-        spine.set_color("#334155")
-    ax.grid(True, color="#1e293b", linewidth=0.6, alpha=0.6)
-    fig.tight_layout()
-    st.pyplot(fig)
-    plt.close(fig)
+    scatter_df = pd.DataFrame([
+        {
+            "tile_id": tid,
+            "NDBI": float(srec["mean_ndbi"]),
+            "NDVI": float(srec["mean_ndvi"]),
+            "Class": "Green Canopy" if pred_label_by_tile.get(tid) == "green" else "Urban / Non-Green",
+        }
+        for tid, srec in spec_by_tile.items()
+    ])
+    chart = alt.Chart(scatter_df).mark_circle(size=55, opacity=0.85).encode(
+        x=alt.X("NDBI:Q", title="Mean NDBI (built-up density)"),
+        y=alt.Y("NDVI:Q", title="Mean NDVI (vegetation)"),
+        color=alt.Color(
+            "Class:N",
+            scale=alt.Scale(domain=["Green Canopy", "Urban / Non-Green"], range=["#34d399", "#64748b"]),
+        ),
+        tooltip=["tile_id", "Class", alt.Tooltip("NDBI:Q", format=".3f"), alt.Tooltip("NDVI:Q", format=".3f")],
+    ).interactive()
+    st.altair_chart(style_altair(chart.properties(height=360, title="Interactive NDVI vs NDBI Scatter")), use_container_width=True)
 
     st.caption(
-        "Green dots are model-classified green tiles, grey dots urban tiles. "
-        "The negative trend confirms dense built-up areas (high NDBI) carry "
-        "the least vegetation (low NDVI) — the top-right quadrant is where "
-        "afforestation is most urgently needed."
+        "Hover any point to inspect tile ID and spectral indices. The inverse trend confirms "
+        "dense built-up surfaces (high NDBI) carry the lowest vegetation (low NDVI)."
     )
 
 
 def _render_uhi_subsection():
-    """UHI correlation subsection inside the Analytics tab."""
+    """UHI correlation subsection inside the Analytics tab with interactive Altair plots."""
+    import pandas as pd
     uhi = uhi_records()
     if not uhi:
         st.markdown("<div style='margin-top:18px'></div>",
@@ -1563,19 +1864,21 @@ def _render_uhi_subsection():
     st.markdown("<div style='margin-top:18px'></div>", unsafe_allow_html=True)
     st.markdown('<div class="section-header">Urban Heat Island (UHI) '
                 'Analysis</div>', unsafe_allow_html=True)
-    st.caption(
-        "Land Surface Temperature proxy derived from NDBI (built-up) and NDVI "
-        "(vegetation) versus green cover — quantifying how much cooler "
-        "vegetated tiles stay compared to dense urban surfaces."
-    )
+    is_real_lst = bool(uhi and uhi[0].get("source") == "landsat_8_9_st_b10")
+    if is_real_lst:
+        provenance_badge("real", "Measured Landsat 8/9 Collection 2 Level-2 (ST_B10, 30 m)")
+        lst_badge = "Landsat 8/9 ST_B10"
+    else:
+        provenance_badge("proxy", "Spectral LST Proxy (Run 17_gee_multitemporal_lst.py for Landsat 8/9 Band 10)")
+        lst_badge = "NDBI-weighted LST proxy"
 
     kpis = [
         ("MEAN URBAN TEMP", f"{mean_urban:.2f}\u00b0C",
          f"{len(urban)} non-green tiles",
-         "NDBI-weighted LST proxy", "#ef4444", "rgba(239, 68, 68, 0.15)"),
+         lst_badge, "#ef4444", "rgba(239, 68, 68, 0.15)"),
         ("MEAN GREEN TEMP", f"{mean_green:.2f}\u00b0C",
          f"{len(green)} green tiles",
-         "NDVI-cooled LST proxy", "#22c55e", "rgba(34, 197, 94, 0.15)"),
+         lst_badge, "#22c55e", "rgba(34, 197, 94, 0.15)"),
         ("COOLING EFFECT", f"{cooling:.2f}\u00b0C",
          "Urban minus green tile temperature",
          f"Trees cool by {cooling:.2f}\u00b0C", "#4CAF50",
@@ -1585,7 +1888,7 @@ def _render_uhi_subsection():
     for col, (label, value, sub, badge, accent, badge_bg) in zip(kpi_cols, kpis):
         with col:
             st.markdown(f"""
-            <div class="sidebar-kpi-card" style="border-left: 3px solid {accent};background:#1E1E2E;">
+            <div class="sidebar-kpi-card" style="border-left: 3px solid {accent};background:var(--bg-surface);">
               <div class="sidebar-kpi-label">{label}</div>
               <div class="sidebar-kpi-value" style="color:{accent};">{value}</div>
               <div class="sidebar-kpi-sub">{sub}</div>
@@ -1593,22 +1896,30 @@ def _render_uhi_subsection():
             </div>
             """, unsafe_allow_html=True)
 
-    # Two scatter figures side by side
+    df_uhi = pd.DataFrame(uhi)
+    for c in ("mean_ndvi", "mean_ndbi", "lst_c"):
+        df_uhi[c] = pd.to_numeric(df_uhi[c], errors="coerce")
+    df_uhi["Class"] = df_uhi["label"].map({"green": "Green Canopy", "non_green": "Urban / Built-up"})
+
     col_ndvi, col_ndbi = st.columns(2)
     with col_ndvi:
-        if os.path.exists(UHI_NDVI_PNG):
-            st.markdown('<div class="tile-subhead">LST vs NDVI</div>',
-                        unsafe_allow_html=True)
-            st.image(UHI_NDVI_PNG, use_container_width=True)
-        else:
-            st.info("models/uhi_ndvi_scatter.png not found.")
+        pts1 = alt.Chart(df_uhi).mark_circle(size=55, opacity=0.85).encode(
+            x=alt.X("mean_ndvi:Q", title="Mean NDVI"),
+            y=alt.Y("lst_c:Q", title="LST (°C)", scale=alt.Scale(zero=False)),
+            color=alt.Color("Class:N", scale=alt.Scale(domain=["Green Canopy", "Urban / Built-up"], range=["#34d399", "#64748b"])),
+            tooltip=["tile_id", "Class", alt.Tooltip("mean_ndvi:Q", format=".3f"), alt.Tooltip("lst_c:Q", format=".2f")],
+        )
+        reg1 = pts1.transform_regression("mean_ndvi", "lst_c").mark_line(color="#ef4444", strokeWidth=2)
+        st.altair_chart(style_altair((pts1 + reg1).properties(height=320, title="LST vs NDVI (Cooling Slope)")), use_container_width=True)
     with col_ndbi:
-        if os.path.exists(UHI_NDBI_PNG):
-            st.markdown('<div class="tile-subhead">LST vs NDBI</div>',
-                        unsafe_allow_html=True)
-            st.image(UHI_NDBI_PNG, use_container_width=True)
-        else:
-            st.info("models/uhi_ndbi_scatter.png not found.")
+        pts2 = alt.Chart(df_uhi).mark_circle(size=55, opacity=0.85).encode(
+            x=alt.X("mean_ndbi:Q", title="Mean NDBI"),
+            y=alt.Y("lst_c:Q", title="LST (°C)", scale=alt.Scale(zero=False)),
+            color=alt.Color("Class:N", legend=None, scale=alt.Scale(domain=["Green Canopy", "Urban / Built-up"], range=["#34d399", "#64748b"])),
+            tooltip=["tile_id", "Class", alt.Tooltip("mean_ndbi:Q", format=".3f"), alt.Tooltip("lst_c:Q", format=".2f")],
+        )
+        reg2 = pts2.transform_regression("mean_ndbi", "lst_c").mark_line(color="#f59e0b", strokeWidth=2)
+        st.altair_chart(style_altair((pts2 + reg2).properties(height=320, title="LST vs NDBI (Built-Up Heating)")), use_container_width=True)
 
     st.caption(
         "LST values are a proxy regression (28.0 + 8.0\u00b7NDBI \u2212 6.0\u00b7NDVI "
@@ -1616,6 +1927,84 @@ def _render_uhi_subsection():
         "retrieval. For absolute temperatures, replace with Landsat 8/9 "
         "Band 10 surface temperature from Earth Engine over the same dates."
     )
+
+
+def _render_cooling_simulator(spec, priority):
+    """Interactive What-If Afforestation & UHI Cooling Simulator."""
+    st.markdown("<div style='margin-top:18px'></div>", unsafe_allow_html=True)
+    st.markdown('<div class="section-header">Afforestation &amp; UHI Cooling Simulator</div>',
+                unsafe_allow_html=True)
+    st.caption(
+        "Simulate planting dense tree canopy across high-heat-risk tiles to "
+        "project surface cooling (\u0394\u00b0C), annual carbon sequestration, and tree count."
+    )
+
+    if not spec:
+        return
+
+    c1, c2 = st.columns(2)
+    with c1:
+        scope = st.selectbox(
+            "Intervention scope",
+            ["Top-5 Heat-Risk Priority Zones", "Top-15 Hottest Urban Tiles", "Top-30 Urban Tiles"],
+            key="sim_scope",
+        )
+    with c2:
+        add_canopy_pct = st.slider(
+            "Target canopy cover addition (% of tile area)",
+            min_value=5, max_value=45, value=20, step=5,
+            key="sim_canopy_pct",
+        )
+
+    spec_sorted = sorted(
+        spec,
+        key=lambda r: float(r["mean_ndbi"]) - float(r["mean_ndvi"]),
+        reverse=True,
+    )
+    if scope.startswith("Top-5") and priority:
+        p_ids = {p["tile_id"] for p in priority}
+        target_tiles = [r for r in spec if r["tile_id"] in p_ids] or spec_sorted[:5]
+    elif scope.startswith("Top-15"):
+        target_tiles = spec_sorted[:15]
+    else:
+        target_tiles = spec_sorted[:30]
+
+    tile_area_ha = (256 * 0.01) ** 2 * 100.0  # 655.36 ha per 256x256 @ 10m
+    n_tiles = len(target_tiles)
+    total_area_ha = n_tiles * tile_area_ha
+    new_canopy_ha = total_area_ha * (add_canopy_pct / 100.0)
+
+    # Physical proxy: +10% dense canopy shifts mean NDVI by ~+0.045 and reduces NDBI by ~0.030
+    delta_ndvi = (add_canopy_pct / 100.0) * 0.45
+    delta_ndbi = -(add_canopy_pct / 100.0) * 0.30
+    # Using UHI sensitivity: dLST = 8.0*dNDBI - 6.0*dNDVI
+    cooling_c = -(8.0 * delta_ndbi - 6.0 * delta_ndvi)
+    # Tropical urban tree sequestration ~7.5 tCO2/ha/yr; ~400 trees/ha
+    co2_t_yr = new_canopy_ha * 7.5
+    est_trees = int(new_canopy_ha * 400)
+
+    kpis = [
+        ("PROJECTED COOLING", f"-{cooling_c:.2f}\u00b0C",
+         f"Across {n_tiles} target tiles", "UHI sensitivity model",
+         "#38bdf8", "rgba(56, 189, 248, 0.15)"),
+        ("NEW CANOPY ADDED", f"{new_canopy_ha:,.0f} ha",
+         f"+{add_canopy_pct}% across {total_area_ha:,.0f} ha", "10 m spatial grid",
+         "#22c55e", "rgba(34, 197, 94, 0.15)"),
+        ("CARBON SEQUESTRATION", f"{co2_t_yr:,.0f} tCO\u2082/yr",
+         "~7.5 tCO\u2082/ha/yr mature urban canopy", f"~{est_trees:,} urban trees",
+         "#f59e0b", "rgba(245, 158, 11, 0.15)"),
+    ]
+    cols = st.columns(3)
+    for col, (label, val, sub, badge, accent, bg) in zip(cols, kpis):
+        with col:
+            st.markdown(f"""
+            <div class="sidebar-kpi-card" style="border-left: 3px solid {accent};background:var(--bg-surface);">
+              <div class="sidebar-kpi-label">{label}</div>
+              <div class="sidebar-kpi-value" style="color:{accent};">{val}</div>
+              <div class="sidebar-kpi-sub">{sub}</div>
+              <span class="sidebar-kpi-badge" style="background:{bg};color:{accent};">{badge}</span>
+            </div>
+            """, unsafe_allow_html=True)
 
 
 # ---------------------------------------------------------------------------
@@ -1732,18 +2121,7 @@ def _segmentation_iou_map(results):
     """Folium map of tiles coloured by U-Net IoU (green high, red low)."""
     geom = chip_geometry()
 
-    m = folium.Map(
-        location=MAP_CENTER,
-        zoom_start=MAP_ZOOM,
-        tiles="CartoDB positron",
-        prefer_canvas=True,
-    )
-    folium.TileLayer(
-        tiles="https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}",
-        attr="Google Satellite",
-        name="Satellite Imagery",
-        overlay=False,
-    ).add_to(m)
+    m = make_dark_map(location=MAP_CENTER, zoom_start=MAP_ZOOM)
 
     iou_layer = folium.FeatureGroup(name="U-Net IoU by Tile", show=True)
 
@@ -1782,9 +2160,151 @@ def _segmentation_iou_map(results):
     st.markdown('</div>', unsafe_allow_html=True)
 
 
+def _render_multiclass_segmentation(records):
+    """5-Class Land Cover U-Net (10 raw bands, no NDVI leakage, Spatial CV)."""
+    mc_recs = mc_unet_records()
+    if not mc_recs:
+        st.info("Run `13_generate_multiclass_masks.py`, `14_train_multiclass_unet.py`, and `15_predict_multiclass_unet.py` first.")
+        return
+
+    val_recs = [r for r in mc_recs if r.get("split") == "val"] or mc_recs
+    val_miou = sum(float(r["macro_iou"]) for r in val_recs) / len(val_recs)
+    val_mdice = sum(float(r["macro_dice"]) for r in val_recs) / len(val_recs)
+    val_acc = sum(float(r["pixel_acc"]) for r in val_recs) / len(val_recs) * 100.0
+    mean_dense = sum(float(r["pred_pct_dense_canopy"]) for r in mc_recs) / len(mc_recs)
+    mean_water = sum(float(r["pred_pct_water"]) for r in mc_recs) / len(mc_recs)
+
+    # Colour Legend
+    legend_items = [
+        ("Built-up / Impervious", "#64748b"),
+        ("Dense Tree Canopy", "#16a34a"),
+        ("Sparse Veg / Grass", "#86efac"),
+        ("Water / Lakes", "#0284c7"),
+        ("Bare Soil / Open", "#d97706"),
+    ]
+    pills = "".join(
+        f"<span style='display:inline-flex;align-items:center;gap:6px;margin-right:14px;font-size:12px;color:#e2e8f0;'>"
+        f"<span style='width:12px;height:12px;border-radius:3px;background:{c};display:inline-block;'></span>{lbl}</span>"
+        for lbl, c in legend_items
+    )
+    st.markdown(f"<div style='margin:6px 0 14px 0;'>{pills}</div>", unsafe_allow_html=True)
+
+    kpis = [
+        ("SPATIAL-VAL MACRO IOU", f"{val_miou:.3f}", "Held-out spatial fold 0", "10 raw bands (no NDVI)", "#4CAF50", "rgba(76, 175, 80, 0.15)"),
+        ("SPATIAL-VAL MACRO DICE", f"{val_mdice:.3f}", "5-class balanced F1", f"{len(val_recs)} held-out tiles", "#38bdf8", "rgba(56, 189, 248, 0.15)"),
+        ("HELD-OUT PIXEL ACC", f"{val_acc:.1f}%", "Strict spatial block CV", "Zero overlap leakage", "#a78bfa", "rgba(167, 139, 250, 0.15)"),
+        ("DENSE CANOPY / WATER", f"{mean_dense:.1f}% / {mean_water:.1f}%", "Mean citywide share", "169 Sentinel-2 chips", "#f59e0b", "rgba(245, 158, 11, 0.15)"),
+    ]
+    for col, (label, value, sub, badge, accent, badge_bg) in zip(st.columns(4), kpis):
+        with col:
+            st.markdown(f"""
+            <div class="sidebar-kpi-card" style="border-left: 3px solid {accent};background:var(--bg-surface);">
+              <div class="sidebar-kpi-label">{label}</div>
+              <div class="sidebar-kpi-value" style="color:{accent};">{value}</div>
+              <div class="sidebar-kpi-sub">{sub}</div>
+              <span class="sidebar-kpi-badge" style="background:{badge_bg};color:{accent};">{badge}</span>
+            </div>
+            """, unsafe_allow_html=True)
+
+    st.markdown("<div style='margin-top:14px'></div>", unsafe_allow_html=True)
+    st.markdown('<div class="section-header">5-Class Tile Explorer (10-Band U-Net)</div>', unsafe_allow_html=True)
+
+    mc_by_tile = {r["tile_id"]: r for r in mc_recs}
+    # Put spatial-val tiles first so users inspect unseen regions easily
+    ordered = sorted(mc_recs, key=lambda r: (0 if r["split"] == "val" else 1, -float(r.get("pred_pct_water") or 0)))
+    selected = st.selectbox(
+        "Select tile (held-out Spatial-Val tiles listed first)",
+        [f"{r['tile_id']} [{r['split'].upper()}]" for r in ordered],
+        key="mc_tile_select",
+    )
+    tid = selected.split(" ")[0]
+    mrec = mc_by_tile[tid]
+    rec = next((r for r in records if r["tile_id"] == tid), None)
+
+    rgb_img = None
+    if rec is not None:
+        norm_npy = rec["npy_path"].replace("\\", os.sep)
+        npy_path = next((p for p in [norm_npy, os.path.join(ROOT, norm_npy)] if os.path.exists(p)), None)
+        if npy_path:
+            rgb_img = make_rgb_from_chip(np.load(npy_path).astype(np.float32), size=256)
+
+    ref_png = os.path.join(MC_MASK_DIR, f"{tid}_mc_mask.png")
+    pred_png = os.path.join(MC_PRED_DIR, f"{tid}_mc_pred.png")
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        st.markdown('<div class="tile-subhead">Sentinel-2 RGB</div>', unsafe_allow_html=True)
+        if rgb_img is not None:
+            st.image(rgb_img, use_container_width=True)
+    with c2:
+        st.markdown('<div class="tile-subhead">5-Class Spectral Reference</div>', unsafe_allow_html=True)
+        if os.path.exists(ref_png):
+            st.image(ref_png, use_container_width=True)
+    with c3:
+        st.markdown('<div class="tile-subhead">10-Band U-Net Prediction</div>', unsafe_allow_html=True)
+        if os.path.exists(pred_png):
+            st.image(pred_png, use_container_width=True)
+
+    st.markdown(
+        f"<p style='font-size:13px;color:#e2e8f0'>"
+        f"<b>Split:</b> {mrec['split'].upper()} (Fold {mrec['spatial_fold']}) &nbsp;|&nbsp; "
+        f"<b>Pixel Acc:</b> {float(mrec['pixel_acc'])*100:.1f}% &nbsp;|&nbsp; "
+        f"<b>Macro IoU:</b> {float(mrec['macro_iou']):.3f} &nbsp;|&nbsp; "
+        f"<b>Dense Canopy:</b> {mrec['pred_pct_dense_canopy']}% &nbsp;|&nbsp; "
+        f"<b>Sparse Veg:</b> {mrec['pred_pct_sparse_veg']}% &nbsp;|&nbsp; "
+        f"<b>Water:</b> {mrec['pred_pct_water']}% &nbsp;|&nbsp; "
+        f"<b>Built-up:</b> {mrec['pred_pct_built_up']}%</p>",
+        unsafe_allow_html=True,
+    )
+
+    col_c1, col_c2 = st.columns(2)
+    with col_c1:
+        if os.path.exists(MC_CONF_PNG):
+            st.image(MC_CONF_PNG, caption="5-Class Spatial-Val Confusion Matrix & Per-Class IoU/Dice", use_container_width=True)
+    with col_c2:
+        log_recs = mc_train_log_records()
+        if log_recs:
+            import pandas as pd
+            df_log = pd.DataFrame(log_recs)
+            for c in ("epoch", "val_macro_iou", "val_macro_dice", "val_pixel_acc"):
+                df_log[c] = pd.to_numeric(df_log[c], errors="coerce")
+            df_m = df_log.melt("epoch", value_vars=["val_macro_dice", "val_macro_iou", "val_pixel_acc"], var_name="Metric", value_name="Score")
+            ch = alt.Chart(df_m).mark_line(point=True, strokeWidth=2.5).encode(
+                x=alt.X("epoch:Q", title="Epoch"),
+                y=alt.Y("Score:Q", scale=alt.Scale(domain=[0.3, 1.0])),
+                color=alt.Color("Metric:N", scale=alt.Scale(range=["#34d399", "#38bdf8", "#a78bfa"])),
+                tooltip=["epoch", "Metric", alt.Tooltip("Score:Q", format=".3f")],
+            )
+            st.altair_chart(style_altair(ch.properties(height=340, title="Interactive Spatial-CV Training Progression")), use_container_width=True)
+        elif os.path.exists(MC_CURVE_PNG):
+            st.image(MC_CURVE_PNG, caption="10-Band 5-Class U-Net Spatial-CV Training Curves", use_container_width=True)
+
+    st.markdown('<div class="section-header">Leakage &amp; Spatial-CV Ablation Comparison</div>', unsafe_allow_html=True)
+    ablation = [
+        {"Model": "ResNet-18 (tile baseline)", "Bands": "11 (incl. NDVI)", "Split": "Random 80/20", "Classes": "2 (tile-level)", "Key Metric": "97.63% full-set acc"},
+        {"Model": "Binary U-Net (Stage 11)", "Bands": "11 (incl. NDVI)", "Split": "Random 80/20", "Classes": "2 (pixel-level)", "Key Metric": "0.944 Val IoU / 0.971 Dice"},
+        {"Model": "5-Class U-Net (Stage 14)", "Bands": "10 raw (no NDVI)", "Split": "2x2 Spatial Block CV", "Classes": "5 (Built-up/Dense/Sparse/Water/Bare)", "Key Metric": f"{val_miou:.3f} Val mIoU / {val_mdice:.3f} mDice"},
+    ]
+    st.dataframe(ablation, use_container_width=True, hide_index=True)
+
+
 def render_segmentation_tab(records):
     st.markdown('<div class="section-header">Pixel-Level Segmentation '
                 '(U-Net)</div>', unsafe_allow_html=True)
+    mode = st.radio(
+        "Segmentation pipeline",
+        ["5-Class Land Cover (10-Band, Spatial CV)", "Binary Canopy (ResNet vs U-Net)"],
+        horizontal=True,
+        key="seg_mode",
+    )
+    if mode.startswith("5-Class"):
+        st.caption(
+            "Pure-PyTorch 5-class U-Net trained ONLY on the 10 raw Sentinel-2 "
+            "reflectance bands (excluding precomputed NDVI to prevent target leakage) "
+            "and evaluated on held-out spatial checkerboard blocks."
+        )
+        _render_multiclass_segmentation(records)
+        return
+
     st.caption(
         "A pure-PyTorch U-Net segments green canopy at pixel level, "
         "replacing the blocky 256x256 tile classification with exact "
@@ -1818,7 +2338,7 @@ def render_segmentation_tab(records):
     for col, (label, value, sub, badge, accent, badge_bg) in zip(kpi_cols, kpis):
         with col:
             st.markdown(f"""
-            <div class="sidebar-kpi-card" style="border-left: 3px solid {accent};background:#1E1E2E;">
+            <div class="sidebar-kpi-card" style="border-left: 3px solid {accent};background:var(--bg-surface);">
               <div class="sidebar-kpi-label">{label}</div>
               <div class="sidebar-kpi-value" style="color:{accent};">{value}</div>
               <div class="sidebar-kpi-sub">{sub}</div>
@@ -1846,6 +2366,158 @@ def render_segmentation_tab(records):
     st.caption("Tiles coloured by U-Net IoU against the NDVI ground truth "
                "(green = high agreement, red = low).")
     _segmentation_iou_map(results)
+
+
+# ---------------------------------------------------------------------------
+# Tab: Lakes & Ecology (Riparian Buffers + NetworkX Corridor Connectivity)
+# ---------------------------------------------------------------------------
+
+def render_ecology_tab():
+    st.markdown('<div class="section-header">Bengaluru Lake Health &amp; Canopy Connectivity</div>',
+                unsafe_allow_html=True)
+    st.caption(
+        "Sub-tile 10 m ecological analysis extracted from the Sentinel-2 composite: "
+        "open-water lakes (MNDWI > 0), algal chlorophyll proxy (NDCI), 100 m / 300 m "
+        "riparian green-buffer preservation, and NetworkX canopy corridor connectivity."
+    )
+
+    lakes = lake_records()
+    eco = ecology_summary()
+    if not lakes and not eco:
+        st.info("Run `16_lakes_and_connectivity.py` first to generate lake health and connectivity metrics.")
+        return
+
+    n_lakes = len(lakes)
+    high_risk_lakes = sum(1 for r in lakes if r.get("algal_risk") == "High")
+    n_patches = eco.get("total_patches_ge_2ha", 0) if eco else 0
+    n_comp = eco.get("connected_components", 0) if eco else 0
+    lpi = eco.get("largest_patch_index_pct", 0.0) if eco else 0.0
+    n_links = eco.get("corridor_links_500m", 0) if eco else 0
+
+    kpis = [
+        ("LAKES DETECTED (>=3 HA)", str(n_lakes), f"{high_risk_lakes} flagged high-NDCI algal risk",
+         "MNDWI > 0 & NDVI < 0.2", "#0284c7", "rgba(2, 132, 199, 0.15)"),
+        ("CANOPY PATCHES (>=2 HA)", f"{n_patches:,}", f"{eco.get('total_patch_canopy_ha', 0):,.0f} ha mapped",
+         f"LPI: {lpi:.2f}% | Mesh: {eco.get('effective_mesh_size_ha', 0):.1f} ha", "#22c55e", "rgba(34, 197, 94, 0.15)"),
+        ("ECOLOGICAL CLUSTERS", str(n_comp), f"{n_links:,} corridor links <= 500 m",
+         f"Mean link: {eco.get('mean_nearest_link_m', 0):.0f} m", "#a78bfa", "rgba(167, 139, 250, 0.15)"),
+    ]
+    for col, (label, value, sub, badge, accent, bg) in zip(st.columns(3), kpis):
+        with col:
+            st.markdown(f"""
+            <div class="sidebar-kpi-card" style="border-left: 3px solid {accent};background:var(--bg-surface);">
+              <div class="sidebar-kpi-label">{label}</div>
+              <div class="sidebar-kpi-value" style="color:{accent};">{value}</div>
+              <div class="sidebar-kpi-sub">{sub}</div>
+              <span class="sidebar-kpi-badge" style="background:{bg};color:{accent};">{badge}</span>
+            </div>
+            """, unsafe_allow_html=True)
+
+    st.markdown("<div style='margin-top:14px'></div>", unsafe_allow_html=True)
+
+    # Folium Ecology Map
+    m = make_dark_map(location=MAP_CENTER, zoom_start=MAP_ZOOM)
+
+    p_gj = canopy_patch_geojson()
+    if p_gj:
+        folium.GeoJson(
+            p_gj,
+            name="Dense Canopy Patches (Top 250)",
+            style_function=lambda f: {
+                "fillColor": "#16a34a" if (f["properties"].get("bridge_score", 0) < 0.05) else "#f59e0b",
+                "color": "#15803d",
+                "weight": 1,
+                "fillOpacity": 0.45,
+            },
+            tooltip=folium.GeoJsonTooltip(
+                fields=["patch_id", "area_ha", "degree", "bridge_score"],
+                aliases=["Patch", "Area (ha)", "Corridor Links", "Bridge Centrality"],
+            ),
+        ).add_to(m)
+
+    l_gj = lake_geojson()
+    if l_gj:
+        risk_colors = {"High": "#ef4444", "Moderate": "#f59e0b", "Low": "#0284c7"}
+        folium.GeoJson(
+            l_gj,
+            name="Bengaluru Lakes (NDCI & Buffer)",
+            style_function=lambda f: {
+                "fillColor": risk_colors.get(f["properties"].get("algal_risk"), "#0284c7"),
+                "color": "#38bdf8",
+                "weight": 1.5,
+                "fillOpacity": 0.65,
+            },
+            tooltip=folium.GeoJsonTooltip(
+                fields=["lake_name", "area_ha", "algal_risk", "buffer_100m_green_pct", "buffer_300m_green_pct"],
+                aliases=["Lake", "Area (ha)", "Algal Risk (NDCI)", "100m Green Buffer %", "300m Green Buffer %"],
+            ),
+        ).add_to(m)
+
+    g_gj = corridor_gap_geojson()
+    if g_gj and g_gj.get("features"):
+        folium.GeoJson(
+            g_gj,
+            name="Priority Canopy Corridor Gaps",
+            style_function=lambda _f: {
+                "color": "#f43f5e",
+                "weight": 3,
+                "dashArray": "6 4",
+            },
+            tooltip=folium.GeoJsonTooltip(
+                fields=["from_patch", "to_patch", "gap_distance_m", "combined_cluster_ha"],
+                aliases=["From", "To", "Gap (m)", "Combined Cluster (ha)"],
+            ),
+        ).add_to(m)
+
+    folium.LayerControl(position="topright", collapsed=True).add_to(m)
+    st.markdown('<div class="map-container">', unsafe_allow_html=True)
+    st_folium(m, width=None, height=580, returned_objects=[])
+    st.markdown('</div>', unsafe_allow_html=True)
+
+    c_left, c_right = st.columns([3, 2])
+    with c_left:
+        st.markdown('<div class="section-header" style="margin-top:16px">Lake Health &amp; Riparian Buffer Scorecard</div>',
+                    unsafe_allow_html=True)
+        if lakes:
+            risk_filter = st.selectbox("Filter by algal risk", ["All", "High", "Moderate", "Low"], key="lake_risk_filter")
+            filtered_lakes = lakes if risk_filter == "All" else [r for r in lakes if r["algal_risk"] == risk_filter]
+            st.dataframe([
+                {
+                    "Lake": r["lake_name"],
+                    "Area (ha)": float(r["area_ha"]),
+                    "Algal Risk": r["algal_risk"],
+                    "NDCI": float(r["mean_ndci"]),
+                    "100m Green %": float(r["buffer_100m_green_pct"]),
+                    "100m Urban %": float(r["buffer_100m_urban_pct"]),
+                    "300m Green %": float(r["buffer_300m_green_pct"]),
+                }
+                for r in filtered_lakes
+            ], use_container_width=True, hide_index=True, height=340)
+
+    with c_right:
+        st.markdown('<div class="section-header" style="margin-top:16px">Priority Corridor Gaps &amp; Bridge Patches</div>',
+                    unsafe_allow_html=True)
+        if g_gj and g_gj.get("features"):
+            st.dataframe([
+                {
+                    "From -> To": f"{ft['properties']['from_patch']} -> {ft['properties']['to_patch']}",
+                    "Gap (m)": ft["properties"]["gap_distance_m"],
+                    "Cluster (ha)": ft["properties"]["combined_cluster_ha"],
+                    "Priority": ft["properties"]["corridor_priority"],
+                }
+                for ft in g_gj["features"]
+            ], use_container_width=True, hide_index=True, height=210)
+        if eco and eco.get("top_bridge_patches"):
+            st.caption("Top keystone bridge patches (NetworkX betweenness centrality):")
+            st.dataframe([
+                {
+                    "Patch": p["patch_id"],
+                    "Area (ha)": round(float(p["area_ha"]), 1),
+                    "Links": p["degree"],
+                    "Centrality": p["bridge_score"],
+                }
+                for p in eco["top_bridge_patches"]
+            ], use_container_width=True, hide_index=True, height=160)
 
 
 # ---------------------------------------------------------------------------
@@ -1902,28 +2574,49 @@ def _drawings_to_polygons(drawings):
 
 
 def render_custom_aoi_tab(records):
-    from shapely.geometry import Point
+    import sys
+    from shapely.geometry import Point, box
 
-    st.markdown('<div class="section-header">Custom AOI Analysis</div>',
+    app_dir = os.path.dirname(os.path.abspath(__file__))
+    if app_dir not in sys.path:
+        sys.path.insert(0, app_dir)
+    import aoi_engine
+
+    st.markdown('<div class="section-header">Pixel-Accurate Custom AOI &amp; Live Inference</div>',
                 unsafe_allow_html=True)
     st.caption(
-        "Draw a polygon or rectangle anywhere on the map (Koramangala, "
-        "Yelahanka, your own neighbourhood) to instantly get green cover "
-        "statistics for just that shape."
+        "Draw any polygon/rectangle OR pick a Bengaluru landmark below for exact 10 m "
+        "pixel-level green cover, 5-class land cover breakdown, live ResNet-18 Grad-CAM + "
+        "U-Net inference, and downloadable vectorised canopy GeoJSON."
     )
 
-    m = folium.Map(
-        location=MAP_CENTER,
-        zoom_start=MAP_ZOOM,
-        tiles="CartoDB positron",
-        prefer_canvas=True,
-    )
-    folium.TileLayer(
-        tiles="https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}",
-        attr="Google Satellite",
-        name="Satellite Imagery",
-        overlay=False,
-    ).add_to(m)
+    c_loc, c_pre = st.columns([1.2, 1])
+    with c_loc:
+        loc_query = st.text_input(
+            "Search Bengaluru locality (e.g. Indiranagar, Whitefield, HSR Layout, Hebbal)",
+            placeholder="Type any Bengaluru neighbourhood...",
+            key="aoi_locality_search",
+        )
+    with c_pre:
+        preset_options = ["(Draw freely on map)"] + list(aoi_engine.BENGALURU_LANDMARKS.keys())
+        preset = st.selectbox("Or quick-select landmark", preset_options, key="aoi_preset")
+
+    center = MAP_CENTER
+    zoom = MAP_ZOOM
+    search_hit = aoi_engine.geocode_locality(loc_query) if loc_query else None
+    if search_hit is not None:
+        hit_name, hit_lon, hit_lat, hit_bbox = search_hit
+        center = [hit_lat, hit_lon]
+        zoom = 14
+        st.caption(f"Centered on **{hit_name}** ({hit_lat:.4f}, {hit_lon:.4f})")
+    elif loc_query:
+        st.warning(f"Locality '{loc_query}' not matched offline; draw directly on map or pick a landmark.")
+    elif preset != "(Draw freely on map)":
+        minx, miny, maxx, maxy = aoi_engine.BENGALURU_LANDMARKS[preset]
+        center = [(miny + maxy) / 2.0, (minx + maxx) / 2.0]
+        zoom = 14
+
+    m = make_dark_map(location=center, zoom_start=zoom)
 
     # Prediction tiles as a semi-transparent background layer
     tile_layer = folium.FeatureGroup(name="Prediction Tiles (background)",
@@ -1943,7 +2636,7 @@ def render_custom_aoi_tab(records):
             weight=0,
             fill=True,
             fill_color="#4CAF50" if is_green else "#64748b",
-            fill_opacity=0.2,
+            fill_opacity=0.18,
             tooltip=folium.Tooltip(
                 f"{rec['tile_id']}<br>"
                 f"<b>{'Green' if is_green else 'Urban'}</b> "
@@ -1958,6 +2651,7 @@ def render_custom_aoi_tab(records):
     if ward_data is not None:
         folium.GeoJson(
             ward_data,
+            name="BBMP Ward Boundaries",
             style_function=lambda _f: {
                 "fillColor": "#f59e0b",
                 "color": "#f59e0b",
@@ -1968,6 +2662,18 @@ def render_custom_aoi_tab(records):
                 fields=["ward_name"], aliases=["Ward"],
                 style="font-family:Inter,sans-serif;font-size:12px;",
             ),
+        ).add_to(m)
+
+    if preset != "(Draw freely on map)":
+        folium.GeoJson(
+            aoi_engine.landmark_geojson(preset),
+            name=f"Landmark: {preset}",
+            style_function=lambda _f: {
+                "fillColor": "#38bdf8",
+                "color": "#38bdf8",
+                "weight": 3,
+                "fillOpacity": 0.15,
+            },
         ).add_to(m)
 
     # Draw tool: polygons and rectangles only
@@ -1987,12 +2693,16 @@ def render_custom_aoi_tab(records):
     folium.LayerControl(position="topright", collapsed=True).add_to(m)
 
     st.markdown('<div class="map-container">', unsafe_allow_html=True)
-    returned = st_folium(m, width=None, height=640, key="aoi_map",
+    returned = st_folium(m, width=None, height=600, key="aoi_map",
                          returned_objects=["all_drawings"])
     st.markdown('</div>', unsafe_allow_html=True)
 
     drawings = (returned or {}).get("all_drawings") or []
     polygons = _drawings_to_polygons(drawings)
+    if not polygons and search_hit is not None:
+        polygons = [box(*search_hit[3])]
+    elif not polygons and preset != "(Draw freely on map)":
+        polygons = [box(*aoi_engine.BENGALURU_LANDMARKS[preset])]
 
     # Reset button
     if st.button("Reset drawn shapes"):
@@ -2000,10 +2710,90 @@ def render_custom_aoi_tab(records):
         st.rerun()
 
     if not polygons:
-        st.info("Draw a shape on the map to see statistics")
+        st.info("Draw a shape on the map or pick a Bengaluru landmark above to see 10 m pixel statistics")
         return
 
-    # --- Find tile centroids inside the drawn shape(s) ---
+    # --- 10 m Pixel-Accurate Clipping directly from the GeoTIFF ---
+    px_stats = aoi_engine.clip_aoi_pixels(polygons, TIF_PATH)
+    if px_stats and not px_stats.get("outside_bounds"):
+        kpis = [
+            ("AOI AREA", f"{px_stats['area_ha']:.1f} ha",
+             f"{px_stats['pixel_count']:,} Sentinel-2 pixels",
+             f"{px_stats['area_km2']:.2f} km\u00b2 exact UTM",
+             "#3b82f6", "rgba(59, 130, 246, 0.15)"),
+            ("10m GREEN COVER", f"{px_stats['green_pct']:.1f}%",
+             f"{px_stats['green_ha']:.1f} ha canopy (NDVI > 0.30)",
+             "Sub-tile pixel precision",
+             "#22c55e", "rgba(34, 197, 94, 0.15)"),
+            ("MEAN NDVI / NDBI", f"{px_stats['mean_ndvi']:.3f} / {px_stats['mean_ndbi']:.3f}",
+             f"NDWI: {px_stats['mean_ndwi']:.3f} | MNDWI: {px_stats['mean_mndwi']:.3f}",
+             "Multispectral signature",
+             "#4CAF50", "rgba(76, 175, 80, 0.15)"),
+            ("SURFACE TEMP (LST)" if px_stats.get("lst_source") == "landsat_8_9_st_b10" else "EST. SURFACE TEMP",
+             f"{px_stats['lst_est_c']:.1f}\u00b0C",
+             f"{px_stats['canopy_polygon_count']} canopy patches vectorised",
+             "Landsat 8/9 ST_B10 (30 m)" if px_stats.get("lst_source") == "landsat_8_9_st_b10" else "NDBI/NDVI thermal proxy",
+             "#f59e0b", "rgba(245, 158, 11, 0.15)"),
+        ]
+        for col, (label, value, sub, badge, accent, badge_bg) in zip(st.columns(4), kpis):
+            with col:
+                st.markdown(f"""
+                <div class="sidebar-kpi-card" style="border-left: 3px solid {accent};background:var(--bg-surface);">
+                  <div class="sidebar-kpi-label">{label}</div>
+                  <div class="sidebar-kpi-value" style="color:{accent};">{value}</div>
+                  <div class="sidebar-kpi-sub">{sub}</div>
+                  <span class="sidebar-kpi-badge" style="background:{badge_bg};color:{accent};">{badge}</span>
+                </div>
+                """, unsafe_allow_html=True)
+
+        c_tbl, c_dl = st.columns([3, 1])
+        with c_tbl:
+            st.markdown('<div class="section-header" style="margin-top:16px">10 m Land-Cover Breakdown Inside AOI</div>',
+                        unsafe_allow_html=True)
+            st.dataframe(px_stats["class_breakdown"], use_container_width=True, hide_index=True)
+        with c_dl:
+            st.markdown('<div class="section-header" style="margin-top:16px">Vector Export</div>',
+                        unsafe_allow_html=True)
+            st.download_button(
+                label="Download Canopy GeoJSON",
+                data=px_stats["canopy_geojson"],
+                file_name="custom_aoi_canopy.geojson",
+                mime="application/geo+json",
+                use_container_width=True,
+            )
+            st.caption(f"Exports {px_stats['canopy_polygon_count']} EPSG:4326 canopy polygons.")
+
+        # --- Live Centered 256x256 ResNet + Grad-CAM + 5-Class U-Net Inference ---
+        chip_raw = aoi_engine.extract_centered_chip(TIF_PATH, px_stats["centroid_lon"], px_stats["centroid_lat"])
+        if chip_raw is not None:
+            resnet_model, resnet_stats = load_model()
+            mc_model, mc_stats = load_mc_unet()
+            live = aoi_engine.run_live_chip_inference(
+                chip_raw, resnet_model, resnet_stats, compute_gradcam,
+                mc_unet_model=mc_model, mc_stats=mc_stats,
+            )
+            st.markdown('<div class="section-header" style="margin-top:16px">Live On-Demand Model Inference (2.56 km Centered Window)</div>',
+                        unsafe_allow_html=True)
+            cols_live = st.columns(3 if "mc_overlay" in live else 2)
+            with cols_live[0]:
+                st.markdown('<div class="tile-subhead">Sentinel-2 RGB</div>', unsafe_allow_html=True)
+                st.image(live["rgb"], use_container_width=True)
+            if "gradcam" in live:
+                with cols_live[1]:
+                    st.markdown(f'<div class="tile-subhead">ResNet-18 Grad-CAM ({live["resnet_pred"]} {live["resnet_conf"]*100:.0f}%)</div>',
+                                unsafe_allow_html=True)
+                    jet = jet_colormap()
+                    heat = (jet(live["gradcam"])[..., :3] * 255).astype(np.uint8)
+                    ov = np.clip(0.5 * live["rgb"].astype(np.float32) + 0.5 * heat.astype(np.float32), 0, 255).astype(np.uint8)
+                    st.image(ov, use_container_width=True)
+            if "mc_overlay" in live:
+                with cols_live[2]:
+                    st.markdown('<div class="tile-subhead">5-Class U-Net (10-Band)</div>', unsafe_allow_html=True)
+                    st.image(live["mc_overlay"], use_container_width=True)
+    else:
+        st.warning("Drawn shape falls outside the Sentinel-2 composite bounds.")
+
+    # --- Optional tile-centroid breakdown for multi-tile selections ---
     inside = []
     for rec in records:
         try:
@@ -2015,69 +2805,131 @@ def render_custom_aoi_tab(records):
             continue
         cx = (left + right) / 2.0
         cy = (top + bottom) / 2.0
-        pt = Point(cx, cy)
-        if any(poly.contains(pt) for poly in polygons):
+        if any(poly.contains(Point(cx, cy)) for poly in polygons):
             inside.append(rec)
 
-    if not inside:
-        st.warning("No prediction tiles fall inside the drawn shape. "
-                   "Try drawing a larger area.")
-        return
+    if inside:
+        st.markdown('<div class="section-header" style="margin-top:16px">Enclosed Grid Tiles (Centroid Match)</div>',
+                    unsafe_allow_html=True)
+        table_data = [{
+            "Tile ID":     r["tile_id"],
+            "Label":       r["pred_label"].replace("_", " ").title(),
+            "Confidence":  f"{float(r['confidence']) * 100:.1f}%",
+            "Mean NDVI":   f"{float(r.get('mean_ndvi') or 0):.3f}",
+        } for r in inside]
+        st.dataframe(table_data, use_container_width=True, hide_index=True)
 
-    n_inside    = len(inside)
-    n_green     = sum(1 for r in inside if r["pred_label"] == "green")
-    green_pct   = n_green / n_inside * 100.0
-    tile_area_km2 = (256 * 0.01) ** 2
-    green_area  = n_green * tile_area_km2
-    total_area  = n_inside * tile_area_km2
-
-    kpis = [
-        ("TILES INSIDE", str(n_inside),
-         "Centroids within your shape",
-         f"AOI area ~{total_area:.1f} km\u00b2",
-         "#3b82f6", "rgba(59, 130, 246, 0.15)"),
-        ("GREEN TILES", str(n_green),
-         "Model-classified green canopies",
-         "ResNet-18 predictions",
-         "#22c55e", "rgba(34, 197, 94, 0.15)"),
-        ("GREEN COVER", f"{green_pct:.1f}%",
-         "Green tiles / total tiles",
-         "Custom AOI share",
-         "#4CAF50", "rgba(76, 175, 80, 0.15)"),
-        ("GREEN AREA", f"{green_area:.1f} km\u00b2",
-         "Canopy area inside the shape",
-         "10 m per pixel grid",
-         "#f59e0b", "rgba(245, 158, 11, 0.15)"),
-    ]
-    kpi_cols = st.columns(4)
-    for col, (label, value, sub, badge, accent, badge_bg) in zip(kpi_cols, kpis):
-        with col:
-            st.markdown(f"""
-            <div class="sidebar-kpi-card" style="border-left: 3px solid {accent};background:#1E1E2E;">
-              <div class="sidebar-kpi-label">{label}</div>
-              <div class="sidebar-kpi-value" style="color:{accent};">{value}</div>
-              <div class="sidebar-kpi-sub">{sub}</div>
-              <span class="sidebar-kpi-badge" style="background:{badge_bg};color:{accent};">{badge}</span>
-            </div>
-            """, unsafe_allow_html=True)
-
-    st.markdown("<div style='margin-top:14px'></div>", unsafe_allow_html=True)
-    st.markdown('<div class="section-header">Matching Tiles</div>',
+    # --- Custom GeoTIFF / NumPy Chip Upload & Live Inference ---
+    st.markdown('<div class="section-header" style="margin-top:20px">Upload Custom Sentinel-2 Chip (.tif / .npy)</div>',
                 unsafe_allow_html=True)
-    table_data = [{
-        "Tile ID":     r["tile_id"],
-        "Label":       r["pred_label"].replace("_", " ").title(),
-        "Confidence":  f"{float(r['confidence']) * 100:.1f}%",
-        "Mean NDVI":   f"{float(r.get('mean_ndvi') or 0):.3f}",
-    } for r in inside]
-    st.dataframe(table_data, use_container_width=True, hide_index=True)
-
     st.caption(
-        "Statistics combine every drawn shape. Tile centroids "
-        "((left+right)/2, (top+bottom)/2) are tested against your polygon "
-        "with shapely. Use the draw tool's edit / delete buttons or the "
-        "Reset button above to start over."
+        "Upload any 10-band or 11-band Sentinel-2 GeoTIFF (.tif) or NumPy array (.npy) "
+        "to run live ResNet-18 + Grad-CAM + 5-Class U-Net inference on custom imagery."
     )
+    uploaded = st.file_uploader("Upload .tif or .npy chip", type=["tif", "tiff", "npy"], key="aoi_upload_chip")
+    if uploaded is not None:
+        try:
+            up_chip = aoi_engine.load_uploaded_chip(uploaded.getvalue(), uploaded.name)
+            resnet_model, resnet_stats = load_model()
+            mc_model, mc_stats = load_mc_unet()
+            up_res = aoi_engine.run_live_chip_inference(
+                up_chip, resnet_model, resnet_stats, compute_gradcam,
+                mc_unet_model=mc_model, mc_stats=mc_stats,
+            )
+            cols_up = st.columns(3 if "mc_overlay" in up_res else 2)
+            with cols_up[0]:
+                st.markdown('<div class="tile-subhead">Uploaded RGB</div>', unsafe_allow_html=True)
+                st.image(up_res["rgb"], use_container_width=True)
+            if "gradcam" in up_res:
+                with cols_up[1]:
+                    st.markdown(f'<div class="tile-subhead">Grad-CAM ({up_res["resnet_pred"]} {up_res["resnet_conf"]*100:.0f}%)</div>',
+                                unsafe_allow_html=True)
+                    jet = jet_colormap()
+                    heat = (jet(up_res["gradcam"])[..., :3] * 255).astype(np.uint8)
+                    ov = np.clip(0.5 * up_res["rgb"].astype(np.float32) + 0.5 * heat.astype(np.float32), 0, 255).astype(np.uint8)
+                    st.image(ov, use_container_width=True)
+            if "mc_overlay" in up_res:
+                with cols_up[2]:
+                    st.markdown('<div class="tile-subhead">5-Class U-Net Mask</div>', unsafe_allow_html=True)
+                    st.image(up_res["mc_overlay"], use_container_width=True)
+                    st.caption("Shares: " + ", ".join(f"{k}: {v}%" for k, v in up_res["mc_shares"].items()))
+        except Exception as exc:
+            st.error(f"Could not process uploaded chip: {exc}")
+
+
+# ---------------------------------------------------------------------------
+# Tab: Ask Bengaluru Canopy Copilot & Executive Briefs
+# ---------------------------------------------------------------------------
+
+def render_copilot_and_briefs_tab(n_total, n_green, coverage_pct, green_area, acc):
+    import sys
+    app_dir = os.path.dirname(os.path.abspath(__file__))
+    if app_dir not in sys.path:
+        sys.path.insert(0, app_dir)
+    import canopy_copilot
+    import brief_generator
+
+    lakes = lake_records()
+    equity = ward_equity_records()
+    priority = priority_records()
+    spec = spectral_records()
+    uhi = uhi_records()
+    mc_recs = mc_unet_records()
+    eco = ecology_summary()
+
+    st.markdown('<div class="section-header">Ask Bengaluru Canopy (Structured Data Copilot)</div>',
+                unsafe_allow_html=True)
+    st.caption("Query lakes, riparian buffers, 24-zone WHO green equity, heat-risk priority zones, and ecology corridors.")
+
+    p_cols = st.columns(len(canopy_copilot.SAMPLE_PROMPTS))
+    for i, sp in enumerate(canopy_copilot.SAMPLE_PROMPTS):
+        if p_cols[i].button(sp, key=f"cp_sample_{i}", use_container_width=True):
+            st.session_state["cp_query_input"] = sp
+
+    query = st.text_input(
+        "Ask a question",
+        value=st.session_state.get("cp_query_input", canopy_copilot.SAMPLE_PROMPTS[0]),
+        key="cp_query_box",
+    )
+    res = canopy_copilot.answer_query(query, lakes, equity, priority, spec, uhi, mc_recs, eco)
+    st.markdown(res["answer"])
+    if res["table"]:
+        st.dataframe(res["table"], use_container_width=True, hide_index=True)
+    if res["caption"]:
+        st.caption(res["caption"])
+
+    st.markdown("<div style='margin-top:20px'></div>", unsafe_allow_html=True)
+    c_br, c_pr = st.columns([1, 1.4])
+    with c_br:
+        st.markdown('<div class="section-header">Executive Ward &amp; Ecology Brief</div>', unsafe_allow_html=True)
+        st.caption("Download a self-contained print-ready HTML report (open in browser and Print -> Save as PDF).")
+        brief_html = brief_generator.build_executive_brief_html(
+            n_total, n_green, coverage_pct, green_area, acc,
+            equity, lakes, priority, eco,
+        )
+        st.download_button(
+            label="Download Executive Brief (Print-Ready HTML/PDF)",
+            data=brief_html.encode("utf-8"),
+            file_name="bengaluru_greenspace_executive_brief.html",
+            mime="text/html",
+            use_container_width=True,
+        )
+
+    with c_pr:
+        st.markdown('<div class="section-header">Data Provenance &amp; Ground-Truth Audit</div>', unsafe_allow_html=True)
+        chg_recs = change_records()
+        is_real_chg = bool(chg_recs and chg_recs[0].get("source") == "measured_s2_2019")
+        is_real_lst = bool(uhi and uhi[0].get("source") == "landsat_8_9_st_b10")
+        prov_rows = [
+            {"Layer": "Sentinel-2 11-Band Composite (2024)", "Type": "Measured Satellite", "Resolution": "10 m", "Script": "01_gee_extractor.py"},
+            {"Layer": "5-Class U-Net (10 raw bands, Spatial CV)", "Type": "Measured + Leak-Free CV", "Resolution": "10 m", "Script": "13-15_*.py"},
+            {"Layer": "56 Lakes, NDCI & 100m/300m Buffers", "Type": "Measured Satellite", "Resolution": "10 m", "Script": "16_lakes_and_connectivity.py"},
+            {"Layer": "NetworkX Canopy Patches & Corridor Gaps", "Type": "Measured Satellite", "Resolution": "10 m", "Script": "16_lakes_and_connectivity.py"},
+            {"Layer": "24-Zone Green Equity (Canopy + Pop Proxy)", "Type": "Measured Canopy + Est. Pop", "Resolution": "10 m", "Script": "18_green_equity.py"},
+            {"Layer": "2019 vs 2024 Change Detection", "Type": "Measured Satellite (S2 2019)" if is_real_chg else "Simulated Proxy", "Resolution": "10 m / 2.56 km", "Script": "06, 17"},
+            {"Layer": "Urban Heat Island (LST)", "Type": "Measured Landsat 8/9 ST_B10" if is_real_lst else "Spectral Proxy", "Resolution": "30 m", "Script": "09, 17"},
+        ]
+        st.dataframe(prov_rows, use_container_width=True, hide_index=True)
 
 
 # ---------------------------------------------------------------------------
@@ -2140,14 +2992,14 @@ def render_about_tab():
           </ul>
         </div>
         <div class="about-card">
-          <h4>Processing Pipeline</h4>
+          <h4>Processing Pipeline (18 Stages)</h4>
           <ol>
-            <li><code>01_gee_extractor.py</code> - GEE AOI export</li>
-            <li><code>02_tile_generator.py</code> - 256x256 px chip generation</li>
-            <li><code>03_label_generator.py</code> - NDVI threshold auto-labelling</li>
-            <li><code>04_train.py</code> - ResNet-18 fine-tuning</li>
-            <li><code>05_evaluate.py</code> - Metrics and confusion matrix</li>
-            <li><code>app/app.py</code> - This dashboard</li>
+            <li><code>01-05</code> - GEE S2 export, tiling, ResNet-18 training &amp; eval</li>
+            <li><code>06-09</code> - Change detection, ward overlay, NDBI/NDWI &amp; UHI</li>
+            <li><code>10-12</code> - Binary U-Net pixel-level canopy segmentation</li>
+            <li><code>13-15</code> - 5-class 10-band U-Net (no NDVI leakage, spatial CV)</li>
+            <li><code>16</code> - Lake buffers (NDCI) &amp; NetworkX canopy corridors</li>
+            <li><code>17-18</code> - Multi-year GEE/Landsat LST &amp; 24-zone green equity</li>
           </ol>
         </div>
         """, unsafe_allow_html=True)
@@ -2155,14 +3007,12 @@ def render_about_tab():
     with col2:
         st.markdown("""
         <div class="about-card">
-          <h4>Model Architecture</h4>
+          <h4>Model Architecture &amp; Benchmarks</h4>
           <ul>
-            <li>Base: ResNet-18 (ImageNet pretrained)</li>
-            <li>Input adaptation: 3-channel to 11-channel conv layer</li>
-            <li>Loss: Weighted cross-entropy (6:1 imbalance correction)</li>
-            <li>Optimiser: AdamW + Cosine Annealing LR</li>
-            <li>Best validation accuracy: <strong>97.92%</strong> (epoch 9)</li>
-            <li>Overall evaluation accuracy: <strong>97.63%</strong></li>
+            <li>ResNet-18 (11-band tile baseline): <strong>97.63%</strong> full-set accuracy</li>
+            <li>Binary U-Net (11-band, random split): <strong>0.944</strong> Val IoU / <strong>0.971</strong> Dice</li>
+            <li>5-Class U-Net (10 raw bands, Spatial CV): <strong>0.684</strong> mIoU / <strong>0.801</strong> mDice</li>
+            <li>Spatial-Val Pixel Accuracy: <strong>84.8%</strong> across 36 held-out tiles</li>
           </ul>
         </div>
         <div class="about-card">
@@ -2170,23 +3020,9 @@ def render_about_tab():
           <ul>
             <li>City: Bengaluru, Karnataka, India</li>
             <li>Bounding box: lon [77.45, 77.75], lat [12.83, 13.14]</li>
-            <li>Total chips: 169 (all 100% valid pixels)</li>
-            <li>Green space chips: 24 (14.2%)</li>
-            <li>Urban/non-green chips: 145 (85.8%)</li>
+            <li>Total chips: 169 (3452 x 3341 px @ 10 m)</li>
+            <li>56 Lakes (&ge; 3 ha) &bull; 1,482 Canopy Patches (&ge; 2 ha)</li>
           </ul>
-        </div>
-        <div class="about-card">
-          <h4>Navigation</h4>
-          <p style="margin-bottom: 10px; font-size: 12.5px; color: #94a3b8;">
-            Return to the high-level project presentation landing page and interactive system overview.
-          </p>
-          <a href="http://localhost:3000" target="_self" class="back-landing-btn" style="width: auto; padding: 7px 16px; margin-bottom: 0;">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="19" y1="12" x2="5" y2="12"></line>
-              <polyline points="12 19 5 12 12 5"></polyline>
-            </svg>
-            <span>&larr; Back to Project Landing Page</span>
-          </a>
         </div>
         """, unsafe_allow_html=True)
 
@@ -2197,57 +3033,18 @@ def render_about_tab():
 
 def main():
     st.set_page_config(
-        page_title="Bengaluru Urban Green Space Analytics",
+        page_title="Canopy Intelligence — Bengaluru Urban Green Space GIS",
         page_icon="🌿",
         layout="wide",
         initial_sidebar_state="expanded",
     )
 
-    # Inject CSS
     st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
 
-    # Auto-expand sidebar & scroll to top
-    components.html("""
-    <script>
-    function forceExpandSidebar() {
-        try {
-            const win = window.parent;
-            const doc = win.document;
-
-            // Clear any localStorage key that tells Streamlit the sidebar is collapsed
-            try {
-                for (let i = 0; i < win.localStorage.length; i++) {
-                    const k = win.localStorage.key(i);
-                    if (k && k.indexOf('SidebarCollapsed') !== -1) {
-                        win.localStorage.setItem(k, 'false');
-                    }
-                }
-            } catch(e) {}
-
-            // Click the expand button if present
-            const expandBtn = doc.querySelector('[data-testid="stExpandSidebarButton"] button, [data-testid="stExpandSidebarButton"], [data-testid="collapsedControl"] button, [data-testid="collapsedControl"]');
-            const sidebar = doc.querySelector('[data-testid="stSidebar"]');
-            if (expandBtn && (!sidebar || sidebar.getAttribute('aria-expanded') === 'false')) {
-                expandBtn.click();
-            }
-
-            const scrollContainers = doc.querySelectorAll('[data-testid="stSidebar"] [data-testid="stSidebarUserContent"], [data-testid="stSidebar"] section, [data-testid="stSidebar"] > div');
-            scrollContainers.forEach(el => { el.scrollTop = 0; });
-        } catch(e) {}
-    }
-    setTimeout(forceExpandSidebar, 50);
-    setTimeout(forceExpandSidebar, 250);
-    setTimeout(forceExpandSidebar, 700);
-    setTimeout(forceExpandSidebar, 1500);
-    </script>
-    """, height=0, width=0)
-
-    # Load data
     with st.spinner("Initialising platform..."):
         _model, _stats = load_model()
         records        = load_predictions()
 
-    # Compute KPIs
     n_total       = len(records)
     n_green       = sum(1 for r in records if r["pred_label"] == "green")
     n_nongreen    = n_total - n_green
@@ -2258,45 +3055,25 @@ def main():
     total_area    = n_total * tile_area_km2
     coverage_pct  = green_area / max(total_area, 1) * 100
 
-    # Custom header with Back to Landing Page button
-    st.markdown("""
-    <div class="ci-header-bar">
-      <div>
-        <div class="ci-header-wrap">
-          <div class="ci-accent-dot"></div>
+    landing_url = os.environ.get("LANDING_URL", "").strip()
+    landing_btn = (
+        f'<a href="{landing_url}" target="_self" class="back-landing-btn back-landing-btn-header">&larr; Landing</a>'
+        if landing_url else ""
+    )
+    st.markdown(f"""
+    <div class="ci-command-bar">
+      <div class="ci-cmd-left">
+        <div class="ci-accent-dot"></div>
+        <div>
           <h1 class="ci-header-title">Bengaluru Canopy Intelligence</h1>
+          <p class="ci-header-subtitle">Sentinel-2 Level-2A (10 m) &bull; ResNet-18 + 5-Class Spatial-CV U-Net &bull; Greater Bengaluru AOI</p>
         </div>
-        <p class="ci-header-subtitle">
-          High-resolution semantic segmentation benchmarked across
-          Sentinel-2 Level-2A surface reflectance &mdash; Greater Bengaluru AOI.
-        </p>
       </div>
-      <a href="http://localhost:3000" target="_self" class="back-landing-btn back-landing-btn-header" id="header-back-landing" title="Return to Project Landing Page">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="19" y1="12" x2="5" y2="12"></line>
-          <polyline points="12 19 5 12 12 5"></polyline>
-        </svg>
-        <span>&larr; Back to Landing Page</span>
-      </a>
-    </div>
-    """, unsafe_allow_html=True)
-
-    # Executive banner
-    st.markdown("""
-    <div class="top-banner">
-      <div class="banner-badge">Urban Analytics Platform &bull; Bengaluru</div>
-      <div class="banner-title">Urban Green Space Canopy &amp; Vegetation Classifier</div>
-      <div class="banner-subtitle">
-        High-resolution semantic segmentation benchmarked across
-        Sentinel-2 Level-2A surface reflectance. Deep learning pipeline
-        trained on multispectral satellite imagery covering Greater Bengaluru.
-      </div>
-      <div class="banner-meta">
-        <span class="banner-pill">Sentinel-2 SR &bull; Feb-Apr 2024</span>
-        <span class="banner-pill">10 m Resolution</span>
-        <span class="banner-pill">11 Spectral Bands + NDVI</span>
-        <span class="banner-pill">ResNet-18 Classifier</span>
-        <span class="banner-pill">97.92% Val Accuracy</span>
+      <div class="ci-cmd-pills">
+        <span class="banner-pill">169 Chips &bull; 10 m/px</span>
+        <span class="banner-pill">5-Class U-Net: 0.801 mDice</span>
+        <span class="banner-pill">56 Lakes &bull; 24 Zones</span>
+        {landing_btn}
       </div>
     </div>
     """, unsafe_allow_html=True)
@@ -2312,8 +3089,7 @@ def main():
         st.markdown("""
         <div class="sidebar-section-title">Model Info</div>
         """, unsafe_allow_html=True)
-        st.caption("Architecture: ResNet-18 (11-band)")
-        st.caption("Input: Sentinel-2 SR + NDVI")
+        st.caption("ResNet-18 (11-band) + 5-Class U-Net (10-band)")
         st.caption("AOI: Bengaluru [77.45-77.75, 12.83-13.14]")
         st.caption("Composite: Feb-Apr 2024 (cloud < 10%)")
 
@@ -2341,41 +3117,60 @@ def main():
                     use_container_width=True,
                 )
 
-        # Ward Rankings — below Export Options
         render_ward_rankings()
 
     change_recs = change_records()
 
-    # Tabs
-    (tab_map, tab_tiles, tab_change, tab_analytics, tab_seg, tab_aoi,
-     tab_eval, tab_about) = st.tabs([
-        "Map", "Tile Explorer", "Change Detection", "Analytics",
-        "Segmentation", "Custom AOI", "Model Report", "About",
-    ])
+    # 5 Clean Top-Level Workspaces
+    workspaces = [
+        "Overview & Map",
+        "AI Models",
+        "Urban Ecology",
+        "Custom AOI Lab",
+        "Copilot & Briefs",
+    ]
+    active_ws = st.segmented_control(
+        "Workspace",
+        workspaces,
+        default=workspaces[0],
+        label_visibility="collapsed",
+        key="main_workspace",
+    ) or workspaces[0]
 
-    with tab_map:
-        render_map_tab(records, show_preds, show_ndvi, min_conf)
+    if active_ws == "Overview & Map":
+        t_map, t_eq, t_chg = st.tabs(["Prediction Map", "24-Zone Green Equity", "Change Detection (DualMap)"])
+        with t_map:
+            render_map_tab(records, show_preds, show_ndvi, min_conf)
+        with t_eq:
+            render_equity_section()
+        with t_chg:
+            render_change_tab(records, change_recs)
 
-    with tab_tiles:
-        render_tiles_tab(records)
+    elif active_ws == "AI Models":
+        t_seg, t_exp, t_rep = st.tabs(["Segmentation (5-Class & Binary)", "Tile Explorer & Grad-CAM", "Model Report"])
+        with t_seg:
+            render_segmentation_tab(records)
+        with t_exp:
+            render_tiles_tab(records)
+        with t_rep:
+            render_eval_tab(records)
 
-    with tab_change:
-        render_change_tab(records, change_recs)
+    elif active_ws == "Urban Ecology":
+        t_eco, t_uhi = st.tabs(["Lakes & Canopy Connectivity", "Spectral UHI & Cooling Simulator"])
+        with t_eco:
+            render_ecology_tab()
+        with t_uhi:
+            render_analytics_tab(records)
 
-    with tab_analytics:
-        render_analytics_tab(records)
-
-    with tab_seg:
-        render_segmentation_tab(records)
-
-    with tab_aoi:
+    elif active_ws == "Custom AOI Lab":
         render_custom_aoi_tab(records)
 
-    with tab_eval:
-        render_eval_tab(records)
-
-    with tab_about:
-        render_about_tab()
+    elif active_ws == "Copilot & Briefs":
+        t_cp, t_ab = st.tabs(["Copilot & Executive Briefs", "Methodology & About"])
+        with t_cp:
+            render_copilot_and_briefs_tab(n_total, n_green, coverage_pct, green_area, acc)
+        with t_ab:
+            render_about_tab()
 
 
 if __name__ == "__main__":

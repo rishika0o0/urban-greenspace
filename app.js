@@ -14,13 +14,19 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // 2. Fetch or load tile data
+  // 2. Fetch or load tile data (+ optional ecology summary & configurable dashboard URL)
+  const dashUrl = new URLSearchParams(window.location.search).get('dashboard') || localStorage.getItem('canopy_dashboard_url');
+  if (dashUrl) {
+    document.querySelectorAll('a[href="http://localhost:8501"]').forEach(a => { a.href = dashUrl; });
+  }
+
   let allTiles = [];
 
   fetch('tile_data.json')
     .then(res => res.json())
     .then(data => {
       allTiles = data;
+      updateDynamicCounters(allTiles);
       initGISGrid(allTiles);
       initTileGallery(allTiles);
       initNdviSimulator(allTiles);
@@ -29,10 +35,20 @@ document.addEventListener('DOMContentLoaded', () => {
       console.warn('Could not load tile_data.json via fetch, using default sample set:', err);
       // Fallback sample set in case opened directly via file:// protocol
       allTiles = generateSampleTiles();
+      updateDynamicCounters(allTiles);
       initGISGrid(allTiles);
       initTileGallery(allTiles);
       initNdviSimulator(allTiles);
     });
+
+  function updateDynamicCounters(tiles) {
+    if (!tiles || !tiles.length) return;
+    const totalEl = document.querySelector('[data-counter="169"]');
+    const greenEl = document.querySelector('[data-counter="24"]');
+    const nGreen = tiles.filter(t => t.label === 'green').length;
+    if (totalEl) totalEl.textContent = tiles.length;
+    if (greenEl) greenEl.textContent = nGreen;
+  }
 
   // 3. Simulated GIS Grid
   const gisGrid = document.getElementById('gisGrid');

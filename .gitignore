@@ -14,10 +14,19 @@ build/
 data/*.tif
 data/chips/images/*.npy
 data/chips/previews/*.png
+data/masks/*.npy
+data/masks/*.png
+data/unet_predictions/*.npy
+data/unet_predictions/*.png
+data/multiclass_masks/*.npy
+data/multiclass_masks/*.png
+data/unet_mc_predictions/*.npy
+data/unet_mc_predictions/*.png
 
 # Model weights (large binaries)
 models/*.pth
 models/norm_stats.npy
+models/mc_norm_stats.npy
 
 # Keep the CSV outputs and PNG reports (small, useful for review)
 !models/train_log.csv
@@ -26,8 +35,9 @@ models/norm_stats.npy
 !models/training_curves.png
 models/prediction_grid.png
 
-# Streamlit cache
-.streamlit/
+# Streamlit cache (keep theme config tracked)
+.streamlit/*
+!.streamlit/config.toml
 
 # OS
 .DS_Store
