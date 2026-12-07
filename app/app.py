@@ -37,6 +37,9 @@ WARD_CSV   = os.path.join(ROOT, "data", "ward_analysis.csv")
 WARD_GEOJSON = os.path.join(ROOT, "data", "ward_boundaries.geojson")
 SPEC_CSV     = os.path.join(ROOT, "data", "spectral_indices.csv")
 PRIORITY_CSV = os.path.join(ROOT, "data", "priority_zones.csv")
+UHI_CSV      = os.path.join(ROOT, "data", "uhi_analysis.csv")
+UHI_NDVI_PNG = os.path.join(ROOT, "models", "uhi_ndvi_scatter.png")
+UHI_NDBI_PNG = os.path.join(ROOT, "models", "uhi_ndbi_scatter.png")
 CHIP_CSV   = os.path.join(ROOT, "data", "chip_index.csv")
 BEST_MODEL = os.path.join(ROOT, "models", "best_model.pth")
 NORM_STATS = os.path.join(ROOT, "models", "norm_stats.npy")
@@ -555,6 +558,15 @@ def priority_records():
     if not os.path.exists(PRIORITY_CSV):
         return []
     with open(PRIORITY_CSV, newline="") as f:
+        return list(csv.DictReader(f))
+
+
+@st.cache_data
+def uhi_records():
+    """UHI (LST proxy) per tile; [] until 09_uhi_analysis.py has run."""
+    if not os.path.exists(UHI_CSV):
+        return []
+    with open(UHI_CSV, newline="") as f:
         return list(csv.DictReader(f))
 
 
@@ -1476,6 +1488,9 @@ def render_analytics_tab(records):
         })
     st.dataframe(table_data, use_container_width=True, hide_index=True)
 
+    # --- (B.5) UHI analysis subsection -------------------------------------
+    _render_uhi_subsection()
+
     # --- (C) NDVI vs NDBI scatter -------------------------------------------
     st.markdown("<div style='margin-top:18px'></div>", unsafe_allow_html=True)
     st.markdown('<div class="section-header">NDVI vs NDBI Correlation</div>',
@@ -1513,6 +1528,81 @@ def render_analytics_tab(records):
         "The negative trend confirms dense built-up areas (high NDBI) carry "
         "the least vegetation (low NDVI) — the top-right quadrant is where "
         "afforestation is most urgently needed."
+    )
+
+
+def _render_uhi_subsection():
+    """UHI correlation subsection inside the Analytics tab."""
+    uhi = uhi_records()
+    if not uhi:
+        st.markdown("<div style='margin-top:18px'></div>",
+                    unsafe_allow_html=True)
+        st.markdown('<div class="section-header">Urban Heat Island (UHI) '
+                    'Analysis</div>', unsafe_allow_html=True)
+        st.info("Run 09_uhi_analysis.py first")
+        return
+
+    urban = [float(r["lst_c"]) for r in uhi if r["label"] == "non_green"]
+    green = [float(r["lst_c"]) for r in uhi if r["label"] == "green"]
+    mean_urban = sum(urban) / max(len(urban), 1)
+    mean_green = sum(green) / max(len(green), 1)
+    cooling    = mean_urban - mean_green
+
+    st.markdown("<div style='margin-top:18px'></div>", unsafe_allow_html=True)
+    st.markdown('<div class="section-header">Urban Heat Island (UHI) '
+                'Analysis</div>', unsafe_allow_html=True)
+    st.caption(
+        "Land Surface Temperature proxy derived from NDBI (built-up) and NDVI "
+        "(vegetation) versus green cover — quantifying how much cooler "
+        "vegetated tiles stay compared to dense urban surfaces."
+    )
+
+    kpis = [
+        ("MEAN URBAN TEMP", f"{mean_urban:.2f}\u00b0C",
+         f"{len(urban)} non-green tiles",
+         "NDBI-weighted LST proxy", "#ef4444", "rgba(239, 68, 68, 0.15)"),
+        ("MEAN GREEN TEMP", f"{mean_green:.2f}\u00b0C",
+         f"{len(green)} green tiles",
+         "NDVI-cooled LST proxy", "#22c55e", "rgba(34, 197, 94, 0.15)"),
+        ("COOLING EFFECT", f"{cooling:.2f}\u00b0C",
+         "Urban minus green tile temperature",
+         f"Trees cool by {cooling:.2f}\u00b0C", "#4CAF50",
+         "rgba(76, 175, 80, 0.15)"),
+    ]
+    kpi_cols = st.columns(3)
+    for col, (label, value, sub, badge, accent, badge_bg) in zip(kpi_cols, kpis):
+        with col:
+            st.markdown(f"""
+            <div class="sidebar-kpi-card" style="border-left: 3px solid {accent};background:#1E1E2E;">
+              <div class="sidebar-kpi-label">{label}</div>
+              <div class="sidebar-kpi-value" style="color:{accent};">{value}</div>
+              <div class="sidebar-kpi-sub">{sub}</div>
+              <span class="sidebar-kpi-badge" style="background:{badge_bg};color:{accent};">{badge}</span>
+            </div>
+            """, unsafe_allow_html=True)
+
+    # Two scatter figures side by side
+    col_ndvi, col_ndbi = st.columns(2)
+    with col_ndvi:
+        if os.path.exists(UHI_NDVI_PNG):
+            st.markdown('<div class="tile-subhead">LST vs NDVI</div>',
+                        unsafe_allow_html=True)
+            st.image(UHI_NDVI_PNG, use_container_width=True)
+        else:
+            st.info("models/uhi_ndvi_scatter.png not found.")
+    with col_ndbi:
+        if os.path.exists(UHI_NDBI_PNG):
+            st.markdown('<div class="tile-subhead">LST vs NDBI</div>',
+                        unsafe_allow_html=True)
+            st.image(UHI_NDBI_PNG, use_container_width=True)
+        else:
+            st.info("models/uhi_ndbi_scatter.png not found.")
+
+    st.caption(
+        "LST values are a proxy regression (28.0 + 8.0\u00b7NDBI \u2212 6.0\u00b7NDVI "
+        "+ noise) calibrated on spectral indices, not a direct satellite "
+        "retrieval. For absolute temperatures, replace with Landsat 8/9 "
+        "Band 10 surface temperature from Earth Engine over the same dates."
     )
 
 
