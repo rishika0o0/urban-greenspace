@@ -54,10 +54,11 @@ SEED = 42
 
 CLASS_NAMES = ["built_up", "dense_canopy", "sparse_veg", "water", "bare_soil"]
 
-BG_COLOR = "#1E1E2E"
-GRID_COLOR = "#1E293B"
-TEXT_COLOR = "#E0E0E0"
-MUTED_COLOR = "#94a3b8"
+BG_COLOR = "#0E1117"
+AX_COLOR = "#161B22"
+GRID_COLOR = "#263042"
+TEXT_COLOR = "#F1F5F9"
+MUTED_COLOR = "#94A3B8"
 
 
 def set_seed(seed: int) -> None:
@@ -211,7 +212,7 @@ def save_curves(log_rows):
     epochs = [r["epoch"] for r in log_rows]
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4.5), facecolor=BG_COLOR)
     for ax in (ax1, ax2):
-        ax.set_facecolor(BG_COLOR)
+        ax.set_facecolor(AX_COLOR)
         ax.tick_params(colors=TEXT_COLOR)
         ax.xaxis.label.set_color(TEXT_COLOR)
         ax.yaxis.label.set_color(TEXT_COLOR)
@@ -225,16 +226,16 @@ def save_curves(log_rows):
     ax1.set_title("5-Class U-Net Loss (10 Raw Bands)")
     ax1.set_xlabel("Epoch")
     ax1.set_ylabel("0.5*CE + 0.5*MacroDice")
-    ax1.legend(facecolor="#0d1e26", edgecolor=GRID_COLOR, labelcolor=TEXT_COLOR)
+    ax1.legend(facecolor=BG_COLOR, edgecolor=GRID_COLOR, labelcolor=TEXT_COLOR)
 
-    ax2.plot(epochs, [r["val_macro_dice"] for r in log_rows], color="#4CAF50", lw=2, label="Val Macro Dice")
+    ax2.plot(epochs, [r["val_macro_dice"] for r in log_rows], color="#34d399", lw=2, label="Val Macro Dice")
     ax2.plot(epochs, [r["val_macro_iou"] for r in log_rows], color="#38bdf8", lw=2, label="Val Macro IoU")
     ax2.plot(epochs, [r["val_pixel_acc"] for r in log_rows], color="#a78bfa", lw=1.6, linestyle="--", label="Val Pixel Acc")
     ax2.set_title("Spatial-Val Metrics (Held-Out Fold 0)")
     ax2.set_xlabel("Epoch")
     ax2.set_ylabel("Score")
     ax2.set_ylim(0, 1.02)
-    ax2.legend(facecolor="#0d1e26", edgecolor=GRID_COLOR, labelcolor=TEXT_COLOR)
+    ax2.legend(facecolor=BG_COLOR, edgecolor=GRID_COLOR, labelcolor=TEXT_COLOR)
 
     fig.suptitle("5-Class Land Cover U-Net (No NDVI Leakage, Spatial CV)", color=TEXT_COLOR, fontsize=12.5)
     plt.tight_layout()

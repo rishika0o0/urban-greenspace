@@ -84,23 +84,33 @@ def add_border(img, color, px):
 
 
 def plot_confusion_matrix(ax, cm, class_names):
-    im = ax.imshow(cm, interpolation="nearest", cmap="Blues")
-    ax.set_title("Confusion Matrix", fontsize=12, fontweight="bold")
-    plt.colorbar(im, ax=ax)
+    from matplotlib.colors import LinearSegmentedColormap
+    dark_cmap = LinearSegmentedColormap.from_list(
+        "dark_teal", ["#161B22", "#0c4a6e", "#0284c7", "#38bdf8"]
+    )
+    ax.set_facecolor("#161B22")
+    im = ax.imshow(cm, interpolation="nearest", cmap=dark_cmap)
+    ax.set_title("Confusion Matrix", fontsize=12, fontweight="bold", color="#F1F5F9")
+    cbar = plt.colorbar(im, ax=ax)
+    cbar.ax.tick_params(colors="#94A3B8")
+    cbar.outline.set_edgecolor("#263042")
     ticks = range(len(class_names))
     ax.set_xticks(list(ticks))
     ax.set_yticks(list(ticks))
-    ax.set_xticklabels(class_names, rotation=30, ha="right")
-    ax.set_yticklabels(class_names)
-    ax.set_ylabel("True label")
-    ax.set_xlabel("Predicted label")
+    ax.set_xticklabels(class_names, rotation=30, ha="right", color="#F1F5F9")
+    ax.set_yticklabels(class_names, color="#F1F5F9")
+    ax.set_ylabel("True label", color="#F1F5F9")
+    ax.set_xlabel("Predicted label", color="#F1F5F9")
+    ax.tick_params(colors="#94A3B8")
+    for sp in ax.spines.values():
+        sp.set_color("#263042")
 
     thresh = cm.max() / 2.0
     for i in range(cm.shape[0]):
         for j in range(cm.shape[1]):
             ax.text(j, i, str(cm[i, j]),
                     ha="center", va="center",
-                    color="white" if cm[i, j] > thresh else "black",
+                    color="#091318" if cm[i, j] > thresh else "#F1F5F9",
                     fontsize=13, fontweight="bold")
 
 
@@ -230,53 +240,65 @@ def evaluate():
     grid_img.save(PRED_GRID)
     print(f"[INFO] Prediction grid   : {PRED_GRID}")
 
-    # -- Evaluation report figure --------------------------------------------
-    fig = plt.figure(figsize=(14, 10))
+    # -- Evaluation report figure (dark theme) -------------------------------
+    bg_fig  = "#0E1117"
+    bg_ax   = "#161B22"
+    fg_text = "#F1F5F9"
+    fg_mut  = "#94A3B8"
+    grid_c  = "#263042"
+
+    fig = plt.figure(figsize=(14, 10), facecolor=bg_fig)
     fig.suptitle("Model Evaluation  |  Bengaluru Green Space Classifier",
-                 fontsize=14, fontweight="bold", y=0.98)
+                 fontsize=14, fontweight="bold", y=0.98, color=fg_text)
 
     # Confusion matrix
     ax1 = fig.add_subplot(2, 2, 1)
     plot_confusion_matrix(ax1, cm, CLASSES)
 
     # Per-class bar chart
-    ax2 = fig.add_subplot(2, 2, 2)
+    ax2 = fig.add_subplot(2, 2, 2, facecolor=bg_ax)
     cls_names  = [m[0] for m in metrics]
     precisions = [m[1] * 100 for m in metrics]
     recalls    = [m[2] * 100 for m in metrics]
     f1s        = [m[3] * 100 for m in metrics]
     x          = np.arange(len(cls_names))
     width      = 0.25
-    ax2.bar(x - width, precisions, width, label="Precision", color="#3b82f6")
-    ax2.bar(x,         recalls,    width, label="Recall",    color="#10b981")
+    ax2.bar(x - width, precisions, width, label="Precision", color="#38bdf8")
+    ax2.bar(x,         recalls,    width, label="Recall",    color="#34d399")
     ax2.bar(x + width, f1s,        width, label="F1",        color="#f59e0b")
     ax2.set_xticks(list(x))
-    ax2.set_xticklabels(cls_names)
-    ax2.set_ylim(0, 110)
-    ax2.set_ylabel("Score (%)")
-    ax2.set_title("Per-class Metrics", fontsize=12, fontweight="bold")
-    ax2.legend()
-    ax2.grid(axis="y", linestyle="--", alpha=0.5)
+    ax2.set_xticklabels(cls_names, color=fg_text)
+    ax2.set_ylim(0, 112)
+    ax2.set_ylabel("Score (%)", color=fg_text)
+    ax2.set_title("Per-class Metrics", fontsize=12, fontweight="bold", color=fg_text)
+    ax2.tick_params(colors=fg_mut)
+    for sp in ax2.spines.values():
+        sp.set_color(grid_c)
+    ax2.legend(facecolor=bg_fig, edgecolor=grid_c, labelcolor=fg_text)
+    ax2.grid(axis="y", color=grid_c, linestyle="--", alpha=0.6)
     for bar in ax2.patches:
         h = bar.get_height()
         if h > 0:
-            ax2.text(bar.get_x() + bar.get_width() / 2, h + 1,
-                     f"{h:.1f}", ha="center", va="bottom", fontsize=7)
+            ax2.text(bar.get_x() + bar.get_width() / 2, h + 1.2,
+                     f"{h:.1f}", ha="center", va="bottom", fontsize=7.5, color=fg_text)
 
     # Confidence distribution
-    ax3 = fig.add_subplot(2, 2, 3)
+    ax3 = fig.add_subplot(2, 2, 3, facecolor=bg_ax)
     correct_conf   = [c for c, t, p in zip(confidences, y_true, y_pred) if t == p]
     incorrect_conf = [c for c, t, p in zip(confidences, y_true, y_pred) if t != p]
-    ax3.hist(correct_conf,   bins=20, alpha=0.7, label="Correct",   color="#10b981")
-    ax3.hist(incorrect_conf, bins=20, alpha=0.7, label="Incorrect", color="#ef4444")
-    ax3.set_xlabel("Confidence")
-    ax3.set_ylabel("Count")
-    ax3.set_title("Confidence Distribution", fontsize=12, fontweight="bold")
-    ax3.legend()
-    ax3.grid(axis="y", linestyle="--", alpha=0.5)
+    ax3.hist(correct_conf,   bins=20, alpha=0.8, label="Correct",   color="#34d399")
+    ax3.hist(incorrect_conf, bins=20, alpha=0.85, label="Incorrect", color="#ef4444")
+    ax3.set_xlabel("Confidence", color=fg_text)
+    ax3.set_ylabel("Count", color=fg_text)
+    ax3.set_title("Confidence Distribution", fontsize=12, fontweight="bold", color=fg_text)
+    ax3.tick_params(colors=fg_mut)
+    for sp in ax3.spines.values():
+        sp.set_color(grid_c)
+    ax3.legend(facecolor=bg_fig, edgecolor=grid_c, labelcolor=fg_text)
+    ax3.grid(axis="y", color=grid_c, linestyle="--", alpha=0.6)
 
     # Summary text
-    ax4 = fig.add_subplot(2, 2, 4)
+    ax4 = fig.add_subplot(2, 2, 4, facecolor=bg_ax)
     ax4.axis("off")
     n_correct   = sum(t == p for t, p in zip(y_true, y_pred))
     n_incorrect = len(y_true) - n_correct
@@ -291,13 +313,14 @@ def evaluate():
         f"  green      ->  {sum(1 for t in y_true if t == 1)}\n\n"
         f"Model checkpoint   :\n  {os.path.basename(BEST_MODEL)}"
     )
-    ax4.text(0.05, 0.95, summary, transform=ax4.transAxes,
+    ax4.text(0.05, 0.92, summary, transform=ax4.transAxes,
              fontsize=11, verticalalignment="top", fontfamily="monospace",
-             bbox=dict(boxstyle="round", facecolor="#f0fdf4", alpha=0.8))
-    ax4.set_title("Summary", fontsize=12, fontweight="bold")
+             color=fg_text,
+             bbox=dict(boxstyle="round,pad=0.6", facecolor=bg_ax, edgecolor="#34d399", alpha=0.95))
+    ax4.set_title("Summary", fontsize=12, fontweight="bold", color=fg_text)
 
     plt.tight_layout(rect=[0, 0, 1, 0.96])
-    plt.savefig(REPORT_PNG, dpi=150, bbox_inches="tight")
+    plt.savefig(REPORT_PNG, dpi=150, bbox_inches="tight", facecolor=bg_fig)
     plt.close()
 
     print(f"[INFO] Evaluation report : {REPORT_PNG}")

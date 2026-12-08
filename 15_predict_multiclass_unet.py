@@ -50,9 +50,10 @@ PALETTE = np.array([
     [217, 119, 6],    # 4: Bare Soil
 ], dtype=np.float32)
 
-BG_COLOR = "#1E1E2E"
-TEXT_COLOR = "#E0E0E0"
-GRID_COLOR = "#334155"
+BG_COLOR = "#0E1117"
+AX_COLOR = "#161B22"
+TEXT_COLOR = "#F1F5F9"
+GRID_COLOR = "#263042"
 
 
 def make_rgb(chip: np.ndarray) -> np.ndarray:
@@ -70,12 +71,16 @@ def make_rgb(chip: np.ndarray) -> np.ndarray:
 
 
 def save_confusion_figure(cm_val: np.ndarray, class_ious: np.ndarray, class_dices: np.ndarray):
+    from matplotlib.colors import LinearSegmentedColormap
+    dark_emerald = LinearSegmentedColormap.from_list(
+        "dark_emerald", ["#161B22", "#064e3b", "#10b981", "#6ee7b7"]
+    )
     cm_norm = cm_val / np.maximum(cm_val.sum(axis=1, keepdims=True), 1.0)
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 5), facecolor=BG_COLOR)
 
     # Left: Normalized Confusion Matrix (Spatial Val Fold 0)
-    ax1.set_facecolor(BG_COLOR)
-    im = ax1.imshow(cm_norm, cmap="YlGn", vmin=0.0, vmax=1.0)
+    ax1.set_facecolor(AX_COLOR)
+    im = ax1.imshow(cm_norm, cmap=dark_emerald, vmin=0.0, vmax=1.0)
     ax1.set_title("Spatial-Val Confusion Matrix (10-Band U-Net)", color=TEXT_COLOR, fontsize=11.5, fontweight="bold")
     ax1.set_xticks(range(NUM_CLASSES))
     ax1.set_yticks(range(NUM_CLASSES))
@@ -83,33 +88,37 @@ def save_confusion_figure(cm_val: np.ndarray, class_ious: np.ndarray, class_dice
     ax1.set_yticklabels(CLASS_NAMES, color=TEXT_COLOR, fontsize=9)
     ax1.set_xlabel("Predicted Class", color=TEXT_COLOR)
     ax1.set_ylabel("Reference Class", color=TEXT_COLOR)
+    ax1.tick_params(colors="#94A3B8")
+    for sp in ax1.spines.values():
+        sp.set_color(GRID_COLOR)
     for i in range(NUM_CLASSES):
         for j in range(NUM_CLASSES):
             v = cm_norm[i, j]
             ax1.text(j, i, f"{v*100:.1f}%", ha="center", va="center",
-                     color="#0a171d" if v > 0.55 else TEXT_COLOR, fontsize=8.5, fontweight="bold")
+                     color="#091318" if v > 0.55 else TEXT_COLOR, fontsize=8.5, fontweight="bold")
     cbar = plt.colorbar(im, ax=ax1, fraction=0.046, pad=0.04)
     cbar.ax.tick_params(colors=TEXT_COLOR)
+    cbar.outline.set_edgecolor(GRID_COLOR)
 
     # Right: Per-Class IoU & Dice bars
-    ax2.set_facecolor(BG_COLOR)
+    ax2.set_facecolor(AX_COLOR)
     y = np.arange(NUM_CLASSES)
     h = 0.36
     ax2.barh(y - h / 2, class_ious, height=h, color="#38bdf8", label="IoU")
-    ax2.barh(y + h / 2, class_dices, height=h, color="#4CAF50", label="Dice / F1")
+    ax2.barh(y + h / 2, class_dices, height=h, color="#34d399", label="Dice / F1")
     ax2.set_yticks(y)
     ax2.set_yticklabels(CLASS_NAMES, color=TEXT_COLOR, fontsize=9.5)
     ax2.set_xlim(0, 1.08)
     ax2.set_xlabel("Score (Held-Out Spatial Validation)", color=TEXT_COLOR)
     ax2.set_title("Per-Class Segmentation Performance", color=TEXT_COLOR, fontsize=11.5, fontweight="bold")
-    ax2.tick_params(colors=TEXT_COLOR)
-    ax2.grid(True, axis="x", color=GRID_COLOR, linestyle="--", alpha=0.5)
+    ax2.tick_params(colors="#94A3B8")
+    ax2.grid(True, axis="x", color=GRID_COLOR, linestyle="--", alpha=0.6)
     for sp in ax2.spines.values():
         sp.set_color(GRID_COLOR)
     for idx in range(NUM_CLASSES):
         ax2.text(class_ious[idx] + 0.015, idx - h / 2, f"{class_ious[idx]:.2f}", va="center", color="#7dd3fc", fontsize=8.5)
         ax2.text(class_dices[idx] + 0.015, idx + h / 2, f"{class_dices[idx]:.2f}", va="center", color="#86efac", fontsize=8.5)
-    ax2.legend(facecolor="#0d1e26", edgecolor=GRID_COLOR, labelcolor=TEXT_COLOR, loc="lower right")
+    ax2.legend(facecolor=BG_COLOR, edgecolor=GRID_COLOR, labelcolor=TEXT_COLOR, loc="lower right")
 
     plt.tight_layout()
     plt.savefig(CONF_PNG, dpi=150, facecolor=BG_COLOR)

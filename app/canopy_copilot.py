@@ -18,6 +18,14 @@ SAMPLE_PROMPTS = [
     "Compare 5-class segmentation metrics on spatial validation",
 ]
 
+QUICK_PROMPT_BUTTONS = [
+    ("High-Risk Lakes", "Which lakes have < 50% 100m green buffer and high algal risk?"),
+    ("Lowest-Canopy Wards", "Which wards have the lowest dense canopy m2 per capita?"),
+    ("Top Heat-Risk Zones", "Show top heat-risk priority zones for afforestation"),
+    ("Priority Bridges", "Which canopy patches are top ecological bridges?"),
+    ("5-Class vs Binary", "Compare 5-class segmentation metrics on spatial validation"),
+]
+
 
 def answer_query(
     query: str,
@@ -135,18 +143,20 @@ def answer_query(
     # 5. Model / U-Net / Segmentation queries
     df_mc = pd.DataFrame(mc_results)
     if not df_mc.empty:
-        val = df_mc[df_mc["split"] == "val"]
+        val = df_mc[df_mc["split"] == "val"].copy()
         for c in ("macro_iou", "macro_dice", "pixel_acc"):
             val[c] = pd.to_numeric(val[c], errors="coerce")
         ans = (
-            f"On held-out spatial validation (`{len(val)}` unseen tiles, 10 raw bands without NDVI), "
-            f"the 5-class U-Net achieves **Pixel Acc {val['pixel_acc'].mean()*100:.1f}%**, "
-            f"**Macro IoU {val['macro_iou'].mean():.3f}**, and **Macro Dice {val['macro_dice'].mean():.3f}**."
+            f"On held-out spatial validation (`{len(val)}` unseen tiles, **10 raw bands without NDVI**), "
+            f"the **5-Class U-Net** achieves **Pixel Acc {val['pixel_acc'].mean()*100:.1f}%**, "
+            f"**Tile-Mean mIoU {val['macro_iou'].mean():.3f}** (0.684 global val mIoU / 0.801 global val mDice), "
+            f"compared to the 11-band **ResNet-18** tile baseline (**97.63%** full-set acc) and "
+            f"**Binary U-Net** (**0.944** Val IoU / **0.971** Dice, random 80/20 split)."
         )
         return {
             "answer": ans,
             "table": val[["tile_id", "pixel_acc", "macro_iou", "macro_dice", "pred_pct_dense_canopy", "pred_pct_water"]].head(12).to_dict("records"),
-            "caption": "Source: 15_predict_multiclass_unet.py (Spatial CV Fold 0)",
+            "caption": "Source: 15_predict_multiclass_unet.py (Spatial CV Fold 0) vs Stages 04-12",
         }
 
     return {"answer": "No matching records found. Try one of the suggested prompts above.", "table": [], "caption": ""}

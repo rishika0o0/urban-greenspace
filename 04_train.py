@@ -324,29 +324,42 @@ def train():
         writer.writeheader()
         writer.writerows(log_rows)
 
-    # -- Training curves plot ------------------------------------------------
-    epochs = list(range(1, NUM_EPOCHS + 1))
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4))
+    # -- Training curves plot (dark theme) -----------------------------------
+    bg_fig  = "#0E1117"
+    bg_ax   = "#161B22"
+    fg_text = "#F1F5F9"
+    fg_mut  = "#94A3B8"
+    grid_c  = "#263042"
 
-    ax1.plot(epochs, train_losses, label="Train")
-    ax1.plot(epochs, val_losses,   label="Val")
+    epochs = list(range(1, NUM_EPOCHS + 1))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4.2), facecolor=bg_fig)
+    for ax in (ax1, ax2):
+        ax.set_facecolor(bg_ax)
+        ax.tick_params(colors=fg_mut)
+        ax.xaxis.label.set_color(fg_text)
+        ax.yaxis.label.set_color(fg_text)
+        ax.title.set_color(fg_text)
+        for sp in ax.spines.values():
+            sp.set_color(grid_c)
+        ax.grid(True, color=grid_c, linestyle="--", alpha=0.6)
+
+    ax1.plot(epochs, train_losses, label="Train", color="#38bdf8", lw=2)
+    ax1.plot(epochs, val_losses,   label="Val",   color="#f59e0b", lw=2)
     ax1.set_title("Loss")
     ax1.set_xlabel("Epoch")
     ax1.set_ylabel("Cross-Entropy Loss")
-    ax1.legend()
-    ax1.grid(True)
+    ax1.legend(facecolor=bg_fig, edgecolor=grid_c, labelcolor=fg_text)
 
-    ax2.plot(epochs, [a * 100 for a in train_accs], label="Train")
-    ax2.plot(epochs, [a * 100 for a in val_accs],   label="Val")
+    ax2.plot(epochs, [a * 100 for a in train_accs], label="Train", color="#34d399", lw=2)
+    ax2.plot(epochs, [a * 100 for a in val_accs],   label="Val",   color="#a78bfa", lw=2)
     ax2.set_title("Accuracy")
     ax2.set_xlabel("Epoch")
     ax2.set_ylabel("Accuracy (%)")
-    ax2.legend()
-    ax2.grid(True)
+    ax2.legend(facecolor=bg_fig, edgecolor=grid_c, labelcolor=fg_text)
 
-    fig.suptitle("ResNet-18  |  Bengaluru Green Space Classifier", fontsize=13)
+    fig.suptitle("ResNet-18  |  Bengaluru Green Space Classifier", fontsize=13, color=fg_text)
     plt.tight_layout()
-    plt.savefig(CURVE_PNG, dpi=150)
+    plt.savefig(CURVE_PNG, dpi=150, facecolor=bg_fig)
     plt.close()
 
     print(f"\n{'='*55}")

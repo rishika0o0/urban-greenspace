@@ -100,10 +100,13 @@ html, body, [class*="css"], [data-testid="stAppViewContainer"], .main, .main .bl
     color: var(--text-muted) !important;
 }
 
-#MainMenu        { visibility: hidden; display: none; }
-footer           { visibility: hidden; display: none; }
-[data-testid="stDeployButton"] { visibility: hidden; display: none; }
-[data-testid="stDecoration"]   { visibility: hidden; display: none; }
+#MainMenu        { visibility: hidden !important; display: none !important; }
+footer           { visibility: hidden !important; display: none !important; }
+[data-testid="stDeployButton"]    { visibility: hidden !important; display: none !important; }
+[data-testid="stAppDeployButton"] { visibility: hidden !important; display: none !important; }
+.stDeployButton, .stAppDeployButton { visibility: hidden !important; display: none !important; }
+[data-testid="stToolbarActions"]  { visibility: hidden !important; display: none !important; }
+[data-testid="stDecoration"]      { visibility: hidden !important; display: none !important; }
 
 header[data-testid="stHeader"] {
     background: transparent !important;
@@ -134,15 +137,16 @@ header[data-testid="stHeader"] {
     gap: 12px;
 }
 .ci-accent-dot {
-    width: 9px;
-    height: 9px;
+    width: 10px;
+    height: 10px;
     border-radius: 50%;
     background: var(--accent-emerald);
-    box-shadow: 0 0 8px rgba(52, 211, 153, 0.55);
+    border: 1.5px solid #a7f3d0;
+    box-shadow: 0 0 10px rgba(52, 211, 153, 0.8), 0 0 20px rgba(52, 211, 153, 0.35);
     flex-shrink: 0;
 }
 .ci-header-title {
-    font-size: 19px;
+    font-size: 21px;
     font-weight: 650;
     color: var(--text-primary);
     letter-spacing: -0.3px;
@@ -150,9 +154,10 @@ header[data-testid="stHeader"] {
     line-height: 1.2;
 }
 .ci-header-subtitle {
-    font-size: 12px;
+    font-size: 12.5px;
     color: var(--text-muted);
     margin: 2px 0 0 0;
+    line-height: 1.4;
 }
 .ci-cmd-pills {
     display: flex;
@@ -370,28 +375,6 @@ header[data-testid="stHeader"] {
     align-items: center;
     gap: 12px;
     margin-bottom: 4px;
-}
-.ci-accent-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #8fae9b;
-    box-shadow: none;
-    flex-shrink: 0;
-}
-.ci-header-title {
-    font-size: 24px;
-    font-weight: 600;
-    color: #f8fafc;
-    letter-spacing: -0.3px;
-    margin: 0;
-}
-.ci-header-subtitle {
-    font-size: 13px;
-    color: #94a3b8;
-    font-weight: 400;
-    margin: 0 0 0 20px;
-    line-height: 1.5;
 }
 
 /* ---- Back to Landing Page Button ---- */
@@ -701,6 +684,8 @@ def mc_train_log_records():
         return list(csv.DictReader(f))
 
 
+CARTODB_DARK_TILES = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+CARTODB_DARK_ATTR = "&copy; OpenStreetMap contributors &copy; CARTO"
 DARK_TILES = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
 DARK_REF_TILES = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
 DARK_ATTR = "Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ"
@@ -708,22 +693,43 @@ LIGHT_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 LIGHT_ATTR = "&copy; OpenStreetMap contributors"
 
 
-def make_dark_map(location=MAP_CENTER, zoom_start=MAP_ZOOM):
-    """Create a dark-first Folium map using key-free Esri Dark Gray + Satellite/OSM layers."""
-    m = folium.Map(
-        location=location,
-        zoom_start=zoom_start,
-        tiles=DARK_TILES,
-        attr=DARK_ATTR,
-        prefer_canvas=True,
-    )
-    folium.TileLayer(
-        tiles=DARK_REF_TILES,
-        attr=DARK_ATTR,
-        name="Dark Place Labels",
-        overlay=True,
-        show=True,
-    ).add_to(m)
+def make_dark_map(location=MAP_CENTER, zoom_start=MAP_ZOOM, basemap="darkmatter"):
+    """Create a dark-first Folium map (CartoDB DarkMatter or Esri Dark Gray + Satellite/OSM)."""
+    if basemap == "esri_dark":
+        m = folium.Map(
+            location=location,
+            zoom_start=zoom_start,
+            tiles=DARK_TILES,
+            attr=DARK_ATTR,
+            prefer_canvas=True,
+        )
+        folium.TileLayer(
+            tiles=DARK_REF_TILES,
+            attr=DARK_ATTR,
+            name="Dark Place Labels",
+            overlay=True,
+            show=True,
+        ).add_to(m)
+        folium.TileLayer(
+            tiles=CARTODB_DARK_TILES,
+            attr=CARTODB_DARK_ATTR,
+            name="CartoDB DarkMatter",
+            overlay=False,
+        ).add_to(m)
+    else:
+        m = folium.Map(
+            location=location,
+            zoom_start=zoom_start,
+            tiles=CARTODB_DARK_TILES,
+            attr=CARTODB_DARK_ATTR,
+            prefer_canvas=True,
+        )
+        folium.TileLayer(
+            tiles=DARK_TILES,
+            attr=DARK_ATTR,
+            name="Esri Dark Gray",
+            overlay=False,
+        ).add_to(m)
     folium.TileLayer(
         tiles="https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}",
         attr="Google Satellite",
@@ -1011,9 +1017,22 @@ def build_map(records, show_ndvi=False, show_preds=True, min_conf=0.0):
     # --- BBMP ward boundaries (amber outlines, no fill) ---
     ward_data = ward_geojson()
     if ward_data is not None:
+        eq_by_name = {r["ward_name"]: r for r in ward_equity_records()}
+        ward_copy = json.loads(json.dumps(ward_data))
+        for feat in ward_copy.get("features", []):
+            props = feat.setdefault("properties", {})
+            wname = props.get("ward_name", "")
+            eq = eq_by_name.get(wname)
+            if eq:
+                props["pixel_green_pct"] = f"{float(eq['green_cover_pct']):.1f}% (10 m)"
+                props["dense_canopy_pct"] = f"{float(eq['dense_canopy_pct']):.1f}%"
+            else:
+                pct_val = float(props.get("green_cover_pct", 0) or 0)
+                props["pixel_green_pct"] = f"{pct_val:.1f}%" if pct_val > 0 else "Sub-tile / N/A"
+                props["dense_canopy_pct"] = "N/A"
         ward_layer = folium.FeatureGroup(name="BBMP Ward Boundaries", show=True)
         folium.GeoJson(
-            ward_data,
+            ward_copy,
             style_function=lambda _f: {
                 "fillColor": "#f59e0b",
                 "color": "#f59e0b",
@@ -1026,12 +1045,13 @@ def build_map(records, show_ndvi=False, show_preds=True, min_conf=0.0):
                 "fillOpacity": 0.05,
             },
             popup=folium.GeoJsonPopup(
-                fields=["ward_name", "green_cover_pct", "total_tiles", "rank"],
-                aliases=["Ward", "Green Cover %", "Tiles", "Rank"],
+                fields=["ward_name", "pixel_green_pct", "dense_canopy_pct", "total_tiles"],
+                aliases=["Ward", "10 m Green Cover", "Dense Canopy", "Sampled Tiles"],
                 labels=True,
             ),
             tooltip=folium.GeoJsonTooltip(
-                fields=["ward_name"], aliases=["Ward"],
+                fields=["ward_name", "pixel_green_pct"],
+                aliases=["Ward", "Green Cover"],
                 style="font-family:Inter,sans-serif;font-size:12px;",
             ),
         ).add_to(ward_layer)
@@ -1098,25 +1118,46 @@ def render_kpi_ribbon(n_total, n_green, n_nongreen, coverage_pct, green_area_km2
 
 def render_ward_rankings():
     """Ranked ward green-cover list in the dark card CSS (sidebar)."""
+    eq = ward_equity_records()
+    if eq:
+        st.caption("10 m Sentinel-2 green cover across 24 BBMP zones (18_green_equity.py)")
+        ranked = sorted(eq, key=lambda r: float(r["green_cover_pct"]), reverse=True)
+        for idx, w in enumerate(ranked, 1):
+            pct = float(w["green_cover_pct"])
+            dense = float(w["dense_canopy_pct"])
+            m2_cap = float(w["dense_m2_per_capita"])
+            accent = "#22c55e" if pct >= 35.0 else ("#38bdf8" if pct >= 28.0 else "#f59e0b")
+            st.markdown(f"""
+            <div class="sidebar-kpi-card" style="border-left:3px solid {accent};
+                 padding:7px 10px; margin-bottom:5px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <div style="font-size:12px;color:#e2e8f0;font-weight:500;">
+                  #{idx} &nbsp;{w['ward_name']}
+                </div>
+                <div style="font-size:12px;font-weight:600;color:{accent};">
+                  {pct:.1f}%
+                </div>
+              </div>
+              <div class="sidebar-kpi-sub" style="margin-top:2px;">
+                {dense:.1f}% dense canopy &bull; {m2_cap:.1f} m&sup2;/capita
+              </div>
+            </div>
+            """, unsafe_allow_html=True)
+        return
+
     wards = ward_records()
     if not wards:
         return
 
-    st.markdown("<div style='margin-bottom:14px'></div>", unsafe_allow_html=True)
-    st.markdown(
-        '<div class="sidebar-section-title">Ward Rankings</div>',
-        unsafe_allow_html=True,
-    )
     st.caption("BBMP wards ranked by green cover (07_ward_analysis.py)")
-
-    for w in sorted(wards, key=lambda r: int(r["rank"])):
+    # Exclude zones with 0 majority-green coarse tiles so 0.0% never misleads reviewers
+    valid_wards = [
+        w for w in sorted(wards, key=lambda r: int(r["rank"]))
+        if int(w.get("total_tiles", 0) or 0) > 0 and float(w.get("green_cover_pct", 0) or 0) > 0.0
+    ]
+    for w in valid_wards:
         pct = float(w["green_cover_pct"])
-        if pct >= 25.0:
-            accent = "#22c55e"
-        elif pct > 0.0:
-            accent = "#f59e0b"
-        else:
-            accent = "#ef4444"
+        accent = "#22c55e" if pct >= 25.0 else "#f59e0b"
         st.markdown(f"""
         <div class="sidebar-kpi-card" style="border-left:3px solid {accent};
              padding:8px 10px; margin-bottom:6px;">
@@ -1139,13 +1180,28 @@ def render_ward_rankings():
 # Sidebar
 # ---------------------------------------------------------------------------
 
-def render_sidebar(records):
+def render_sidebar(records, show_map_controls=True):
+    st.session_state.setdefault("sb_show_preds", True)
+    st.session_state.setdefault("sb_show_ndvi", False)
+    st.session_state.setdefault("sb_min_conf", 0.0)
+
     with st.sidebar:
+        resnet_model, _ = load_model()
+        mc_model, _ = load_mc_unet()
+        if resnet_model is not None and mc_model is not None:
+            badge_text = "ResNet-18 + 5-Class U-Net Active"
+        elif mc_model is not None:
+            badge_text = "5-Class U-Net Active"
+        elif resnet_model is not None:
+            badge_text = "ResNet-18 Active"
+        else:
+            badge_text = "Offline Cached Mode"
+
         # Status pill
-        st.markdown("""
+        st.markdown(f"""
         <div class="status-pill">
           <div class="status-dot"></div>
-          Model Active &nbsp;&bull;&nbsp; ResNet-18 Ensemble
+          {badge_text}
         </div>
         """, unsafe_allow_html=True)
 
@@ -1162,75 +1218,70 @@ def render_sidebar(records):
             </a>
             """, unsafe_allow_html=True)
 
-        # === SIDEBAR CONTROL PANEL ===
-        st.markdown("""
-        <div class="sidebar-section-title" style="margin-top: 14px;">Sidebar Control Panel</div>
-        """, unsafe_allow_html=True)
+        if show_map_controls:
+            st.markdown("""
+            <div class="sidebar-section-title" style="margin-top: 8px;">Map Layer Controls</div>
+            """, unsafe_allow_html=True)
+            show_preds = st.toggle("Prediction overlay", key="sb_show_preds")
+            show_ndvi  = st.toggle("NDVI vegetation heatmap", key="sb_show_ndvi")
+            min_conf = st.slider(
+                "Minimum confidence",
+                min_value=0.0,
+                max_value=1.0,
+                step=0.05,
+                key="sb_min_conf",
+                help="Hide tiles where the model confidence is below this threshold.",
+            )
+            with st.expander("Tile & NDVI Legend", expanded=False):
+                st.markdown("""
+                <div class="heatmap-legend" style="margin: 2px 0;">
+                  <div style="font-size: 10px; color: #94a3b8; margin-bottom: 6px; font-weight: 600; text-transform: uppercase;">Prediction Overlay</div>
+                  <div class="heatmap-legend-row">
+                    <span class="heatmap-swatch" style="background:#22c55e; border: 1px solid #16a34a;"></span>
+                    <div>
+                      <div class="heatmap-legend-label">Green Space Canopy</div>
+                      <div class="heatmap-legend-desc">Parks, trees, urban vegetation (NDVI &gt; 0.30)</div>
+                    </div>
+                  </div>
+                  <div class="heatmap-legend-row">
+                    <span class="heatmap-swatch" style="background:#64748b; border: 1px solid #475569;"></span>
+                    <div>
+                      <div class="heatmap-legend-label">Urban / Impervious</div>
+                      <div class="heatmap-legend-desc">Roads, concrete rooftops, paved structures</div>
+                    </div>
+                  </div>
+                  <div style="height: 1px; background: rgba(255,255,255,0.08); margin: 8px 0;"></div>
+                  <div style="font-size: 10px; color: #94a3b8; margin-bottom: 6px; font-weight: 600; text-transform: uppercase;">NDVI Heatmap Spectrum</div>
+                  <div class="heatmap-legend-row">
+                    <span class="heatmap-swatch" style="background:#26d900;"></span>
+                    <div>
+                      <div class="heatmap-legend-label">Dense Canopy</div>
+                      <div class="heatmap-legend-desc">Mature trees, dense parks, forest</div>
+                    </div>
+                  </div>
+                  <div class="heatmap-legend-row">
+                    <span class="heatmap-swatch" style="background:#669900;"></span>
+                    <div>
+                      <div class="heatmap-legend-label">Sparse Vegetation</div>
+                      <div class="heatmap-legend-desc">Lawns, shrubland, grass patches</div>
+                    </div>
+                  </div>
+                  <div class="heatmap-legend-row">
+                    <span class="heatmap-swatch" style="background:#a65900;"></span>
+                    <div>
+                      <div class="heatmap-legend-label">Urban / Impervious</div>
+                      <div class="heatmap-legend-desc">Roads, concrete rooftops, bare soil</div>
+                    </div>
+                  </div>
+                </div>
+                """, unsafe_allow_html=True)
+            st.markdown("<div style='margin-bottom:10px'></div>", unsafe_allow_html=True)
+        else:
+            show_preds = st.session_state["sb_show_preds"]
+            show_ndvi  = st.session_state["sb_show_ndvi"]
+            min_conf   = st.session_state["sb_min_conf"]
 
-        # 1. Layer Controls
-        st.markdown("<div style='font-size:11px;font-weight:600;color:#94a3b8;letter-spacing:0.8px;text-transform:uppercase;margin:6px 0 4px 0;'>Layer Toggles</div>", unsafe_allow_html=True)
-        show_preds = st.toggle("Prediction overlay", value=True)
-        show_ndvi  = st.toggle("NDVI vegetation heatmap", value=False)
-
-        # 2. Quick-Reference Legends (Explaining tile color classifications)
-        st.markdown("""
-        <div class="heatmap-legend" style="margin-top: 10px; margin-bottom: 12px;">
-          <div class="heatmap-legend-title">Tile Classification &amp; NDVI Legend</div>
-          <div style="font-size: 10px; color: #94a3b8; margin-bottom: 6px; font-weight: 600; text-transform: uppercase;">Prediction Overlay</div>
-          <div class="heatmap-legend-row">
-            <span class="heatmap-swatch" style="background:#22c55e; border: 1px solid #16a34a;"></span>
-            <div>
-              <div class="heatmap-legend-label">Green Space Canopy</div>
-              <div class="heatmap-legend-desc">Parks, trees, urban vegetation (NDVI &gt; 0.30)</div>
-            </div>
-          </div>
-          <div class="heatmap-legend-row">
-            <span class="heatmap-swatch" style="background:#64748b; border: 1px solid #475569;"></span>
-            <div>
-              <div class="heatmap-legend-label">Urban / Impervious</div>
-              <div class="heatmap-legend-desc">Roads, concrete rooftops, paved structures</div>
-            </div>
-          </div>
-          <div style="height: 1px; background: rgba(255,255,255,0.08); margin: 8px 0;"></div>
-          <div style="font-size: 10px; color: #94a3b8; margin-bottom: 6px; font-weight: 600; text-transform: uppercase;">NDVI Heatmap Spectrum</div>
-          <div class="heatmap-legend-row">
-            <span class="heatmap-swatch" style="background:#26d900;"></span>
-            <div>
-              <div class="heatmap-legend-label">Dense Canopy</div>
-              <div class="heatmap-legend-desc">Healthy mature trees, dense parks, forest</div>
-            </div>
-          </div>
-          <div class="heatmap-legend-row">
-            <span class="heatmap-swatch" style="background:#669900;"></span>
-            <div>
-              <div class="heatmap-legend-label">Sparse Vegetation</div>
-              <div class="heatmap-legend-desc">Lawns, shrubland, agricultural patches</div>
-            </div>
-          </div>
-          <div class="heatmap-legend-row">
-            <span class="heatmap-swatch" style="background:#a65900;"></span>
-            <div>
-              <div class="heatmap-legend-label">Urban / Impervious</div>
-              <div class="heatmap-legend-desc">Roads, concrete rooftops, bare soil</div>
-            </div>
-          </div>
-        </div>
-        """, unsafe_allow_html=True)
-
-        # 3. Confidence Threshold Slider
-        st.markdown("<div style='font-size:11px;font-weight:600;color:#94a3b8;letter-spacing:0.8px;text-transform:uppercase;margin:6px 0 4px 0;'>Inference Threshold</div>", unsafe_allow_html=True)
-        min_conf = st.slider(
-            "Minimum confidence",
-            min_value=0.0,
-            max_value=1.0,
-            value=0.0,
-            step=0.05,
-            help="Hide tiles where the model confidence is below this threshold. Higher values show only high-certainty predictions.",
-        )
-
-        st.markdown("<div style='margin-bottom:14px'></div>", unsafe_allow_html=True)
-
-        # 4. Dataset KPIs Section Title
+        # Dataset KPIs Section Title
         st.markdown("""
         <div class="sidebar-section-title">Dataset KPIs</div>
         """, unsafe_allow_html=True)
@@ -1533,16 +1584,28 @@ def render_change_tab(records, change_recs):
             """, unsafe_allow_html=True)
 
     st.markdown("<div style='margin-top:14px'></div>", unsafe_allow_html=True)
-    view_mode = st.radio(
-        "Map view",
-        ["Transition Overlay", "Side-by-Side Synced DualMap (2019 vs 2024)"],
-        horizontal=True,
-        key="chg_view_mode",
-    )
+    c_view, c_base = st.columns([2, 1])
+    with c_view:
+        view_mode = st.radio(
+            "Map view",
+            ["Transition Overlay", "Side-by-Side Synced DualMap (2019 vs 2024)"],
+            horizontal=True,
+            key="chg_view_mode",
+        )
+    with c_base:
+        use_darkmatter = st.toggle(
+            "CartoDB DarkMatter basemap",
+            value=True,
+            key="chg_darkmatter",
+            help="High-contrast dark basemap so green/red canopy change overlays pop.",
+        )
 
+    basemap_key = "darkmatter" if use_darkmatter else "esri_dark"
     geom = chip_geometry()
     if view_mode.startswith("Side-by-Side"):
-        dm = folium.plugins.DualMap(location=MAP_CENTER, zoom_start=MAP_ZOOM, tiles=DARK_TILES, attr=DARK_ATTR)
+        dm_tiles = CARTODB_DARK_TILES if use_darkmatter else DARK_TILES
+        dm_attr = CARTODB_DARK_ATTR if use_darkmatter else DARK_ATTR
+        dm = folium.plugins.DualMap(location=MAP_CENTER, zoom_start=MAP_ZOOM, tiles=dm_tiles, attr=dm_attr)
         for rec in change_recs:
             tid = rec["tile_id"]
             if tid not in geom:
@@ -1568,7 +1631,7 @@ def render_change_tab(records, change_recs):
         st.markdown('</div>', unsafe_allow_html=True)
         return
 
-    m = make_dark_map(location=MAP_CENTER, zoom_start=MAP_ZOOM)
+    m = make_dark_map(location=MAP_CENTER, zoom_start=MAP_ZOOM, basemap=basemap_key)
 
     change_layer = folium.FeatureGroup(name="Canopy Change (2019-2024)", show=True)
 
@@ -1690,11 +1753,20 @@ def render_analytics_tab(records):
     geom = chip_geometry()
 
     # --- (A) toggleable spectral index heatmap map -------------------------
-    index_choice = st.radio(
-        "Spectral index",
-        ["NDVI", "NDBI", "NDWI"],
-        horizontal=True,
-    )
+    c_idx, c_dm = st.columns([2, 1])
+    with c_idx:
+        index_choice = st.radio(
+            "Spectral index",
+            ["NDVI", "NDBI", "NDWI"],
+            horizontal=True,
+        )
+    with c_dm:
+        spec_darkmatter = st.toggle(
+            "CartoDB DarkMatter basemap",
+            value=True,
+            key="spec_darkmatter",
+            help="High-contrast dark basemap so green, orange, and blue spectral overlays pop.",
+        )
 
     def spec_values():
         if index_choice == "NDVI":
@@ -1706,7 +1778,11 @@ def render_analytics_tab(records):
 
     v_min, v_max = spec_values()
 
-    m = make_dark_map(location=MAP_CENTER, zoom_start=MAP_ZOOM)
+    m = make_dark_map(
+        location=MAP_CENTER,
+        zoom_start=MAP_ZOOM,
+        basemap="darkmatter" if spec_darkmatter else "esri_dark",
+    )
 
     index_layer = folium.FeatureGroup(
         name=f"{index_choice} Heatmap", show=True)
@@ -2573,6 +2649,12 @@ def _drawings_to_polygons(drawings):
     return polygons
 
 
+def _reset_custom_aoi():
+    st.session_state.pop("aoi_map", None)
+    st.session_state["aoi_preset"] = "(Draw freely on map)"
+    st.session_state["aoi_locality_search"] = ""
+
+
 def render_custom_aoi_tab(records):
     import sys
     from shapely.geometry import Point, box
@@ -2704,17 +2786,34 @@ def render_custom_aoi_tab(records):
     elif not polygons and preset != "(Draw freely on map)":
         polygons = [box(*aoi_engine.BENGALURU_LANDMARKS[preset])]
 
-    # Reset button
-    if st.button("Reset drawn shapes"):
-        st.session_state.pop("aoi_map", None)
-        st.rerun()
+    # Reset / Clear controls
+    c_rst, c_hint = st.columns([1, 3])
+    with c_rst:
+        st.button("Reset / Clear AOI", on_click=_reset_custom_aoi, key="aoi_reset_btn", use_container_width=True)
+    with c_hint:
+        if not polygons:
+            st.caption("Draw a polygon/rectangle on the map, search a locality, or pick a landmark.")
 
     if not polygons:
         st.info("Draw a shape on the map or pick a Bengaluru landmark above to see 10 m pixel statistics")
         return
 
-    # --- 10 m Pixel-Accurate Clipping directly from the GeoTIFF ---
-    px_stats = aoi_engine.clip_aoi_pixels(polygons, TIF_PATH)
+    # --- 10 m Pixel-Accurate Clipping + Live Model Inference ---------------
+    with st.spinner("Running 10-band U-Net + Grad-CAM..."):
+        px_stats = aoi_engine.clip_aoi_pixels(polygons, TIF_PATH)
+        live = None
+        if px_stats and not px_stats.get("outside_bounds"):
+            chip_raw = aoi_engine.extract_centered_chip(
+                TIF_PATH, px_stats["centroid_lon"], px_stats["centroid_lat"]
+            )
+            if chip_raw is not None:
+                resnet_model, resnet_stats = load_model()
+                mc_model, mc_stats = load_mc_unet()
+                live = aoi_engine.run_live_chip_inference(
+                    chip_raw, resnet_model, resnet_stats, compute_gradcam,
+                    mc_unet_model=mc_model, mc_stats=mc_stats,
+                )
+
     if px_stats and not px_stats.get("outside_bounds"):
         kpis = [
             ("AOI AREA", f"{px_stats['area_ha']:.1f} ha",
@@ -2764,14 +2863,7 @@ def render_custom_aoi_tab(records):
             st.caption(f"Exports {px_stats['canopy_polygon_count']} EPSG:4326 canopy polygons.")
 
         # --- Live Centered 256x256 ResNet + Grad-CAM + 5-Class U-Net Inference ---
-        chip_raw = aoi_engine.extract_centered_chip(TIF_PATH, px_stats["centroid_lon"], px_stats["centroid_lat"])
-        if chip_raw is not None:
-            resnet_model, resnet_stats = load_model()
-            mc_model, mc_stats = load_mc_unet()
-            live = aoi_engine.run_live_chip_inference(
-                chip_raw, resnet_model, resnet_stats, compute_gradcam,
-                mc_unet_model=mc_model, mc_stats=mc_stats,
-            )
+        if live is not None:
             st.markdown('<div class="section-header" style="margin-top:16px">Live On-Demand Model Inference (2.56 km Centered Window)</div>',
                         unsafe_allow_html=True)
             cols_live = st.columns(3 if "mc_overlay" in live else 2)
@@ -2829,13 +2921,14 @@ def render_custom_aoi_tab(records):
     uploaded = st.file_uploader("Upload .tif or .npy chip", type=["tif", "tiff", "npy"], key="aoi_upload_chip")
     if uploaded is not None:
         try:
-            up_chip = aoi_engine.load_uploaded_chip(uploaded.getvalue(), uploaded.name)
-            resnet_model, resnet_stats = load_model()
-            mc_model, mc_stats = load_mc_unet()
-            up_res = aoi_engine.run_live_chip_inference(
-                up_chip, resnet_model, resnet_stats, compute_gradcam,
-                mc_unet_model=mc_model, mc_stats=mc_stats,
-            )
+            with st.spinner("Running 10-band U-Net + Grad-CAM..."):
+                up_chip = aoi_engine.load_uploaded_chip(uploaded.getvalue(), uploaded.name)
+                resnet_model, resnet_stats = load_model()
+                mc_model, mc_stats = load_mc_unet()
+                up_res = aoi_engine.run_live_chip_inference(
+                    up_chip, resnet_model, resnet_stats, compute_gradcam,
+                    mc_unet_model=mc_model, mc_stats=mc_stats,
+                )
             cols_up = st.columns(3 if "mc_overlay" in up_res else 2)
             with cols_up[0]:
                 st.markdown('<div class="tile-subhead">Uploaded RGB</div>', unsafe_allow_html=True)
@@ -2881,14 +2974,18 @@ def render_copilot_and_briefs_tab(n_total, n_green, coverage_pct, green_area, ac
                 unsafe_allow_html=True)
     st.caption("Query lakes, riparian buffers, 24-zone WHO green equity, heat-risk priority zones, and ecology corridors.")
 
-    p_cols = st.columns(len(canopy_copilot.SAMPLE_PROMPTS))
-    for i, sp in enumerate(canopy_copilot.SAMPLE_PROMPTS):
-        if p_cols[i].button(sp, key=f"cp_sample_{i}", use_container_width=True):
-            st.session_state["cp_query_input"] = sp
+    st.session_state.setdefault("cp_query_box", canopy_copilot.SAMPLE_PROMPTS[0])
+    row1 = st.columns(3)
+    for i, (label, full_q) in enumerate(canopy_copilot.QUICK_PROMPT_BUTTONS[:3]):
+        if row1[i].button(label, key=f"cp_sample_{i}", use_container_width=True):
+            st.session_state["cp_query_box"] = full_q
+    row2 = st.columns(2)
+    for i, (label, full_q) in enumerate(canopy_copilot.QUICK_PROMPT_BUTTONS[3:]):
+        if row2[i].button(label, key=f"cp_sample_{i + 3}", use_container_width=True):
+            st.session_state["cp_query_box"] = full_q
 
     query = st.text_input(
         "Ask a question",
-        value=st.session_state.get("cp_query_input", canopy_copilot.SAMPLE_PROMPTS[0]),
         key="cp_query_box",
     )
     res = canopy_copilot.answer_query(query, lakes, equity, priority, spec, uhi, mc_recs, eco)
@@ -2899,25 +2996,26 @@ def render_copilot_and_briefs_tab(n_total, n_green, coverage_pct, green_area, ac
         st.caption(res["caption"])
 
     st.markdown("<div style='margin-top:20px'></div>", unsafe_allow_html=True)
+    chg_recs = change_records()
     c_br, c_pr = st.columns([1, 1.4])
     with c_br:
-        st.markdown('<div class="section-header">Executive Ward &amp; Ecology Brief</div>', unsafe_allow_html=True)
-        st.caption("Download a self-contained print-ready HTML report (open in browser and Print -> Save as PDF).")
+        st.markdown('<div class="section-header">One-Click Executive Brief (1-Page PDF / HTML)</div>', unsafe_allow_html=True)
+        st.caption("Generates a 1-page printable Bengaluru Canopy Executive Brief with 2019-2024 net canopy change, WHO 9 m²/capita score, top-5 heat-risk zones, and high-risk lakes.")
         brief_html = brief_generator.build_executive_brief_html(
             n_total, n_green, coverage_pct, green_area, acc,
-            equity, lakes, priority, eco,
+            equity, lakes, priority, eco, change_rows=chg_recs,
         )
         st.download_button(
-            label="Download Executive Brief (Print-Ready HTML/PDF)",
+            label="Export 1-Page Bengaluru Canopy Brief (HTML / Print-to-PDF)",
             data=brief_html.encode("utf-8"),
-            file_name="bengaluru_greenspace_executive_brief.html",
+            file_name="bengaluru_canopy_executive_brief.html",
             mime="text/html",
+            type="primary",
             use_container_width=True,
         )
 
     with c_pr:
         st.markdown('<div class="section-header">Data Provenance &amp; Ground-Truth Audit</div>', unsafe_allow_html=True)
-        chg_recs = change_records()
         is_real_chg = bool(chg_recs and chg_recs[0].get("source") == "measured_s2_2019")
         is_real_lst = bool(uhi and uhi[0].get("source") == "landsat_8_9_st_b10")
         prov_rows = [
@@ -3071,55 +3169,12 @@ def main():
       </div>
       <div class="ci-cmd-pills">
         <span class="banner-pill">169 Chips &bull; 10 m/px</span>
-        <span class="banner-pill">5-Class U-Net: 0.801 mDice</span>
+        <span class="banner-pill">5-Class U-Net: 0.641 mIoU</span>
         <span class="banner-pill">56 Lakes &bull; 24 Zones</span>
         {landing_btn}
       </div>
     </div>
     """, unsafe_allow_html=True)
-
-    # Sidebar (returns controls) + KPIs rendered inside it
-    show_preds, show_ndvi, min_conf = render_sidebar(records)
-    with st.sidebar:
-        render_kpi_ribbon(n_total, n_green, n_nongreen, coverage_pct, green_area, acc)
-
-        st.markdown("<div style='margin-bottom:14px'></div>", unsafe_allow_html=True)
-
-        # Model Info — below KPIs
-        st.markdown("""
-        <div class="sidebar-section-title">Model Info</div>
-        """, unsafe_allow_html=True)
-        st.caption("ResNet-18 (11-band) + 5-Class U-Net (10-band)")
-        st.caption("AOI: Bengaluru [77.45-77.75, 12.83-13.14]")
-        st.caption("Composite: Feb-Apr 2024 (cloud < 10%)")
-
-        st.markdown("<div style='margin-bottom:14px'></div>", unsafe_allow_html=True)
-
-        # Export Options — at the bottom
-        st.markdown("""
-        <div class="sidebar-section-title">Export Options</div>
-        """, unsafe_allow_html=True)
-        csv_bytes = records_to_csv_bytes(records)
-        st.download_button(
-            label="Download predictions CSV",
-            data=csv_bytes,
-            file_name="bengaluru_green_space_predictions.csv",
-            mime="text/csv",
-            use_container_width=True,
-        )
-        if os.path.exists(REPORT_PNG):
-            with open(REPORT_PNG, "rb") as f:
-                st.download_button(
-                    label="Download evaluation report (PNG)",
-                    data=f.read(),
-                    file_name="evaluation_report.png",
-                    mime="image/png",
-                    use_container_width=True,
-                )
-
-        render_ward_rankings()
-
-    change_recs = change_records()
 
     # 5 Clean Top-Level Workspaces
     workspaces = [
@@ -3136,6 +3191,40 @@ def main():
         label_visibility="collapsed",
         key="main_workspace",
     ) or workspaces[0]
+
+    # Sidebar (map controls shown only on Overview & Map; secondary sections in expanders)
+    show_preds, show_ndvi, min_conf = render_sidebar(
+        records, show_map_controls=(active_ws == "Overview & Map")
+    )
+    with st.sidebar:
+        render_kpi_ribbon(n_total, n_green, n_nongreen, coverage_pct, green_area, acc)
+
+        with st.expander("Model Info & Export", expanded=False):
+            st.caption("ResNet-18 (11-band) + 5-Class U-Net (10-band)")
+            st.caption("AOI: Bengaluru [77.45-77.75, 12.83-13.14]")
+            st.caption("Composite: Feb-Apr 2024 (cloud < 10%)")
+            csv_bytes = records_to_csv_bytes(records)
+            st.download_button(
+                label="Download predictions CSV",
+                data=csv_bytes,
+                file_name="bengaluru_green_space_predictions.csv",
+                mime="text/csv",
+                use_container_width=True,
+            )
+            if os.path.exists(REPORT_PNG):
+                with open(REPORT_PNG, "rb") as f:
+                    st.download_button(
+                        label="Download evaluation report (PNG)",
+                        data=f.read(),
+                        file_name="evaluation_report.png",
+                        mime="image/png",
+                        use_container_width=True,
+                    )
+
+        with st.expander("Ward Breakdown (24 BBMP Zones)", expanded=False):
+            render_ward_rankings()
+
+    change_recs = change_records()
 
     if active_ws == "Overview & Map":
         t_map, t_eq, t_chg = st.tabs(["Prediction Map", "24-Zone Green Equity", "Change Detection (DualMap)"])
