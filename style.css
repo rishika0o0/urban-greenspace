@@ -1121,6 +1121,8 @@ body {
 }
 
 .tile-gallery-card {
+  font: inherit;
+  text-align: left;
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
@@ -1134,6 +1136,7 @@ body {
 }
 
 .tile-img-container {
+  display: block;
   width: 100%;
   aspect-ratio: 1;
   overflow: hidden;
@@ -1163,6 +1166,7 @@ body {
 .chip-slate { background: rgba(60, 75, 85, 0.85); color: #f1f5f9; }
 
 .tile-card-info {
+  display: block;
   padding: 12px 14px;
 }
 
@@ -1801,13 +1805,16 @@ body {
   background: rgba(5, 12, 16, 0.85);
   backdrop-filter: blur(10px);
   z-index: 1000;
+  max-width: none;
+  max-height: none;
+  border: 0;
   display: none;
   align-items: center;
   justify-content: center;
   padding: 20px;
 }
 
-.modal-backdrop.open {
+.modal-backdrop[open] {
   display: flex;
 }
 
@@ -1816,6 +1823,8 @@ body {
   border: 1px solid var(--border-medium);
   border-radius: var(--radius-sm);
   max-width: 620px;
+  max-height: 100%;
+  overflow: auto;
   width: 100%;
   position: relative;
   box-shadow: var(--shadow-lg);
@@ -1954,4 +1963,87 @@ body {
   .hero-stat-sep {
     display: none;
   }
+}
+
+/* Tool shortcuts share the landing page’s original matte card treatment. */
+.atlas-workflows { padding: 52px 0 20px; }
+.atlas-workflow-heading { margin-bottom: 24px; }
+
+.atlas-tool-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.atlas-tool {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 20px 22px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  text-decoration: none;
+  transition: border-color .2s, background-color .2s;
+}
+
+.atlas-tool:hover {
+  background: var(--bg-surface-hover);
+  border-color: var(--border-focus);
+}
+
+.atlas-tool-type {
+  color: var(--accent-sage);
+  font: 500 .7rem var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+
+.atlas-tool h3 { color: var(--text-pure); font: 600 1.32rem/1.2 var(--font-display); }
+.atlas-tool p { font-size: .84rem; margin-bottom: 6px; }
+.atlas-tool-action { color: var(--text-accent); font-size: .8rem; font-weight: 600; margin-top: auto; }
+.preview-source { color: #f1ca82; font-size: .75rem; }
+
+.skip-link {
+  position: fixed;
+  top: .75rem;
+  left: .75rem;
+  z-index: 200;
+  padding: .65rem 1rem;
+  background: var(--text-pure);
+  color: var(--bg-dark);
+  transform: translateY(-175%);
+}
+
+.skip-link:focus { transform: none; }
+
+:where(a, button, input):focus-visible {
+  outline: 2px solid var(--text-accent);
+  outline-offset: 3px;
+}
+
+main [id] { scroll-margin-top: 6rem; }
+.gis-tile-cell:focus-visible { z-index: 30; }
+
+@media (max-width: 680px) {
+  .atlas-tool-grid { grid-template-columns: 1fr; }
+  .nav-container { padding-inline: 20px; gap: 10px; }
+  .nav-btn-primary { white-space: nowrap; padding-inline: 10px; }
+  .hero-section { padding-bottom: 65px; }
+  .map-display-container { height: auto; }
+  .simulated-map { display: grid; gap: 12px; padding: 12px; }
+  .gis-grid { width: 100%; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 2px; padding: 4px; }
+  .gis-tile-cell { width: 100%; height: auto; aspect-ratio: 1; }
+  .simulated-map .map-floating-legend, .simulated-map .tile-inspector-card {
+    position: static;
+    width: auto;
+    min-width: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }

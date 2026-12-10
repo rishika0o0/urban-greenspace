@@ -13,16 +13,15 @@
 </head>
 <body>
 
-  <!-- Top Announcement / Status Bar -->
+  <a class="skip-link" href="#hero">Skip to content</a>
   <div class="top-status-bar">
     <div class="status-content">
-      <span class="live-dot"></span>
-      <span class="status-text">Production GIS Dashboard Active on <code>localhost:8501</code></span>
-      <a href="http://localhost:8501" target="_blank" class="status-link">Launch Live App &rarr;</a>
+      <span class="live-dot" aria-hidden="true"></span>
+      <span class="status-text">Bengaluru GIS dashboard</span>
+      <a href="http://localhost:8501" data-dashboard-link class="status-link">Open dashboard &rarr;</a>
     </div>
   </div>
 
-  <!-- Header / Navigation Bar matching reference style -->
   <header class="site-header" id="navbar">
     <div class="nav-container">
       <a href="#hero" class="brand-logo">
@@ -40,22 +39,21 @@
           </svg>
         </div>
         <div class="brand-name">
-          <span class="brand-title">CANOPY<span class="accent-dot">.</span>AI</span>
-          <span class="brand-subtitle">BENGALURU GIS</span>
+          <span class="brand-title">Canopy Intelligence</span>
+          <span class="brand-subtitle">Bengaluru GIS</span>
         </div>
       </a>
 
-      <nav class="nav-links">
-        <a href="#pipeline" class="nav-link">Satellite Pipeline</a>
-        <a href="#interactive-map" class="nav-link">Canopy Map</a>
-        <a href="#tile-explorer" class="nav-link">Tile Explorer</a>
-        <a href="#metrics" class="nav-link">Model Metrics</a>
-        <a href="#impact" class="nav-link">Urban Impact</a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="#workflows" class="nav-link">Explore</a>
+        <a href="#interactive-map" class="nav-link">Canopy map</a>
+        <a href="#pipeline" class="nav-link">Methodology</a>
+        <a href="#metrics" class="nav-link">Model results</a>
       </nav>
 
       <div class="nav-actions">
-        <a href="http://localhost:8501" target="_blank" class="nav-btn-primary">
-          <span>Launch Dashboard</span>
+        <a href="http://localhost:8501" data-dashboard-link class="nav-btn-primary">
+          <span>Open dashboard</span>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="7" y1="17" x2="17" y2="7"></line>
             <polyline points="7 7 17 7 17 17"></polyline>
@@ -65,10 +63,10 @@
     </div>
   </header>
 
-  <!-- Hero Section styled faithfully to the reference picture -->
-  <section class="hero-section" id="hero">
-    <div class="hero-backdrop">
-      <img src="assets/hero-bg.jpg" alt="Lush mountain canopy and misty valley landscape" class="hero-bg-img" id="heroBg">
+  <main>
+  <section class="hero-section" id="hero" aria-labelledby="hero-title">
+    <div class="hero-backdrop" aria-hidden="true">
+      <img src="assets/hero-bg.jpg" alt="" class="hero-bg-img" id="heroBg">
       <div class="hero-overlay-gradient"></div>
       <div class="hero-overlay-mist"></div>
     </div>
@@ -77,110 +75,86 @@
       <div class="hero-content">
         <div class="hero-tag">
           <span class="tag-pulse"></span>
-          <span>Sentinel-2 Level-2A &bull; Multispectral Deep Learning</span>
+          <span>Bengaluru · Urban environment atlas</span>
         </div>
 
-        <h1 class="hero-title">
-          Canopy Intelligence
-        </h1>
+        <h1 class="hero-title" id="hero-title">Where can Bengaluru grow greener?</h1>
 
         <p class="hero-description">
-          Automated urban green space mapping, 5-class land-cover segmentation, lake buffer monitoring, and 24-zone WHO green equity intelligence across Greater Bengaluru using 10 m Sentinel-2 imagery &mdash; powered by ResNet-18 + Spatial-CV U-Net.
+          Use satellite imagery to see where greenery is concentrated, where surfaces get hotter, and which neighborhoods could benefit from more trees.
         </p>
 
         <div class="hero-cta-group">
-          <a href="http://localhost:8501" target="_blank" class="hero-btn-primary">
-            <span>Explore Live Dashboard</span>
+          <a href="http://localhost:8501" data-dashboard-link class="hero-btn-primary">
+            <span>Explore the dashboard</span>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <line x1="5" y1="12" x2="19" y2="12"></line>
               <polyline points="12 5 19 12 12 19"></polyline>
             </svg>
           </a>
-          <a href="#interactive-map" class="hero-btn-secondary">
-            <span>View Coverage Map</span>
+          <a href="#workflows" class="hero-btn-secondary">
+            <span>Browse tools</span>
           </a>
         </div>
 
         <!-- Reference-style KPI preview chips floating at base of hero -->
-        <div class="hero-stats-strip">
+        <div class="hero-stats-strip" id="overview" aria-label="Dataset coverage">
           <div class="hero-stat-item">
-            <span class="stat-number">0.801</span>
-            <span class="stat-label">5-Class U-Net mDice</span>
-          </div>
-          <div class="hero-stat-sep"></div>
-          <div class="hero-stat-item">
-            <span class="stat-number">56 Lakes</span>
-            <span class="stat-label">NDCI &amp; 100m Buffers</span>
+            <span class="stat-number" data-counter="169">169</span>
+            <span class="stat-label">Satellite tiles</span>
           </div>
           <div class="hero-stat-sep"></div>
           <div class="hero-stat-item">
             <span class="stat-number">10 m</span>
-            <span class="stat-label">Spatial Resolution</span>
+            <span class="stat-label">Imagery grid</span>
           </div>
           <div class="hero-stat-sep"></div>
           <div class="hero-stat-item">
-            <span class="stat-number">24 Zones</span>
-            <span class="stat-label">WHO Equity &amp; 3-30-300</span>
+            <span class="stat-number">24</span>
+            <span class="stat-label">Equity zones</span>
+          </div>
+          <div class="hero-stat-sep"></div>
+          <div class="hero-stat-item">
+            <span class="stat-number">56</span>
+            <span class="stat-label">Lakes screened</span>
           </div>
         </div>
       </div>
     </div>
 
     <!-- Scroll down indicator -->
-    <a href="#overview" class="scroll-down-cue" aria-label="Scroll down">
+    <a href="#workflows" class="scroll-down-cue" aria-label="Scroll down">
       <div class="scroll-mouse">
         <div class="scroll-wheel"></div>
       </div>
     </a>
   </section>
 
-  <!-- Metrics Ribbon Section -->
-  <section class="section-metrics-ribbon" id="overview">
+  <section class="atlas-workflows" id="workflows" aria-labelledby="workflows-title">
     <div class="container">
-      <div class="ribbon-grid">
-        <div class="ribbon-card">
-          <div class="ribbon-icon green">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
-          </div>
-          <div class="ribbon-body">
-            <div class="ribbon-val" data-counter="169">169</div>
-            <div class="ribbon-title">Total Analyzed Chips</div>
-            <div class="ribbon-sub">256 &times; 256 px Sentinel-2 tiles</div>
-          </div>
-        </div>
-
-        <div class="ribbon-card">
-          <div class="ribbon-icon emerald">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>
-          </div>
-          <div class="ribbon-body">
-            <div class="ribbon-val" data-counter="24">24</div>
-            <div class="ribbon-title">Lush Green Canopies</div>
-            <div class="ribbon-sub">NDVI &gt; 0.30 vegetation index</div>
-          </div>
-        </div>
-
-        <div class="ribbon-card">
-          <div class="ribbon-icon blue">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m4.93 4.93 4.24 4.24"/><path d="m14.83 9.17 4.24-4.24"/><path d="m14.83 14.83 4.24 4.24"/><path d="m9.17 14.83-4.24 4.24"/></svg>
-          </div>
-          <div class="ribbon-body">
-            <div class="ribbon-val">157.3 <span class="unit">km&sup2;</span></div>
-            <div class="ribbon-title">Green Canopy Area</div>
-            <div class="ribbon-sub">14.2% city canopy coverage</div>
-          </div>
-        </div>
-
-        <div class="ribbon-card">
-          <div class="ribbon-icon purple">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-          </div>
-          <div class="ribbon-body">
-            <div class="ribbon-val">97.92%</div>
-            <div class="ribbon-title">Validation F1 Score</div>
-            <div class="ribbon-sub">ResNet-18 Deep Learning</div>
-          </div>
-        </div>
+      <div class="section-header atlas-workflow-heading">
+        <h2 id="workflows-title" class="section-title">Explore the city, then test a decision.</h2>
+        <p class="section-desc">Open a tool to compare campus routes, test planting priorities, or inspect a site.</p>
+      </div>
+      <div class="atlas-tool-grid">
+        <a class="atlas-tool atlas-tool-walk" href="http://localhost:8501/?workspace=decision&amp;tool=walk&amp;area=yelahanka" data-dashboard-link>
+          <span class="atlas-tool-type">Campus routes</span>
+          <h3>Find a cooler walk</h3>
+          <p>Compare routes to BMSIT and nearby colleges, including routes from Sambhram College and Vidyaranyapura.</p>
+          <span class="atlas-tool-action">Compare routes <span aria-hidden="true">↗</span></span>
+        </a>
+        <a class="atlas-tool atlas-tool-plant" href="http://localhost:8501/?workspace=decision" data-dashboard-link>
+          <span class="atlas-tool-type">Planting scenarios</span>
+          <h3>Allocate a planting budget</h3>
+          <p>See which areas move up the list when you prioritize heat, park access, or canopy corridors.</p>
+          <span class="atlas-tool-action">Open the planner <span aria-hidden="true">↗</span></span>
+        </a>
+        <a class="atlas-tool atlas-tool-eco" href="http://localhost:8501/?workspace=ecosystem" data-dashboard-link>
+          <span class="atlas-tool-type">Satellite layers</span>
+          <h3>Explore lakes and heat</h3>
+          <p>Search landmarks and lakes, then inspect greenness, surface temperatures, and shoreline vegetation.</p>
+          <span class="atlas-tool-action">Explore the map <span aria-hidden="true">↗</span></span>
+        </a>
       </div>
     </div>
   </section>
@@ -189,10 +163,10 @@
   <section class="section-interactive-map" id="interactive-map">
     <div class="container">
       <div class="section-header">
-        <span class="section-tag">Interactive GIS Platform</span>
+        <span class="section-tag">Satellite preview</span>
         <h2 class="section-title">Greater Bengaluru Canopy Mapping</h2>
         <p class="section-desc">
-          Georeferenced spatial analysis covering <code>lon [77.45&deg;, 77.75&deg;]</code>, <code>lat [12.83&deg;, 13.14&deg;]</code>. Toggle between multispectral satellite views, deep learning bounding box predictions, and NDVI heatmaps.
+          Georeferenced spatial analysis covering <code>lon [77.45&deg;, 77.75&deg;]</code>, <code>lat [12.83&deg;, 13.14&deg;]</code>. Switch between satellite imagery, predicted vegetation classes, and NDVI. Click a tile to inspect its prediction.
         </p>
       </div>
 
@@ -201,24 +175,25 @@
         <div class="map-toolbar">
           <div class="map-toolbar-left">
             <span class="toolbar-label">Layer View:</span>
-            <button class="layer-pill active" id="btnPredLayer">
+            <button class="layer-pill active" id="btnPredLayer" aria-pressed="true">
               <span class="color-dot dot-green"></span>
               <span>AI Predictions</span>
             </button>
-            <button class="layer-pill" id="btnNdviLayer">
+            <button class="layer-pill" id="btnNdviLayer" aria-pressed="false">
               <span class="color-dot dot-gradient"></span>
               <span>NDVI Heatmap</span>
             </button>
-            <button class="layer-pill" id="btnSatLayer">
+            <button class="layer-pill" id="btnSatLayer" aria-pressed="false">
               <span class="color-dot dot-blue"></span>
-              <span>True Color (B4-B3-B2)</span>
+              <span>Satellite RGB</span>
             </button>
           </div>
 
           <div class="map-toolbar-right">
+            <span id="previewSource" class="preview-source" hidden>Illustrative sample tiles</span>
             <span class="aoi-pill">AOI: Bengaluru Urban &bull; 1,108 km&sup2;</span>
-            <a href="http://localhost:8501" target="_blank" class="launch-stream-link">
-              <span>Open in Folium</span>
+            <a href="http://localhost:8501" data-dashboard-link class="launch-stream-link">
+              <span>Open full map</span>
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
             </a>
           </div>
@@ -238,11 +213,11 @@
               <div class="legend-header">Classification Legend</div>
               <div class="legend-row">
                 <span class="legend-color-box green-box"></span>
-                <span class="legend-text">Green Canopy (NDVI &gt; 0.30)</span>
+                <span class="legend-text">Green-classified tiles</span>
               </div>
               <div class="legend-row">
                 <span class="legend-color-box slate-box"></span>
-                <span class="legend-text">Urban / Impervious Surface</span>
+                <span class="legend-text">Other classified tiles</span>
               </div>
               <div class="legend-divider"></div>
               <div class="legend-row">
@@ -281,11 +256,11 @@
         <div class="map-footer-stats">
           <div class="map-stat-col">
             <span class="label">Total Tiles Sampled</span>
-            <span class="value">169 Non-Overlapping Chips</span>
+            <span class="value">169 satellite tiles</span>
           </div>
           <div class="map-stat-col">
             <span class="label">Canopy Recall Rate</span>
-            <span class="value text-green">100.0% (Zero Missed Green Spaces)</span>
+            <span class="value text-green">100.0% on evaluated labels</span>
           </div>
           <div class="map-stat-col">
             <span class="label">Sensor Platform</span>
@@ -460,8 +435,8 @@
         </p>
         <div class="slider-wrapper">
           <span class="slider-min">0.15 (Permissive)</span>
-          <input type="range" min="0.15" max="0.55" step="0.01" value="0.30" id="ndviSlider" class="custom-range">
-          <span class="slider-max">0.55 (Dense Flora Only)</span>
+          <input type="range" min="0.15" max="0.55" step="0.01" value="0.30" id="ndviSlider" class="custom-range" aria-label="Mean NDVI threshold">
+          <span class="slider-max">0.55 (Strict)</span>
         </div>
         <div class="slider-feedback-row">
           <div class="feedback-item">
@@ -469,12 +444,12 @@
             <strong id="simGreenCount" class="text-green">24 / 169 (14.2%)</strong>
           </div>
           <div class="feedback-item">
-            <span>Estimated Canopy Area:</span>
+            <span>Area of selected tiles:</span>
             <strong id="simAreaKm2">157.3 km&sup2;</strong>
           </div>
           <div class="feedback-item">
-            <span>Target Classification Bias:</span>
-            <span class="badge-pill optimal" id="simStatus">Optimal (Baseline S2 SR)</span>
+            <span>Threshold setting:</span>
+            <span class="badge-pill optimal" id="simStatus">Near the 0.30 baseline</span>
           </div>
         </div>
       </div>
@@ -646,7 +621,7 @@
                 <span class="band-role">Normalized Difference Vegetation Index</span>
               </div>
             </div>
-            <a href="http://localhost:8501" target="_blank" class="spec-btn">
+            <a href="http://localhost:8501" data-dashboard-link class="spec-btn">
               <span>Launch Live Foliage Map</span>
               &rarr;
             </a>
@@ -662,13 +637,12 @@
       <div class="cta-banner-wrapper">
         <div class="cta-glow-circle"></div>
         <div class="cta-content">
-          <span class="cta-badge">Ready for Exploration</span>
           <h2 class="cta-heading">Launch the Bengaluru Green Space Dashboard</h2>
           <p class="cta-sub">
-            The complete interactive Folium map, confidence threshold slicers, and tile inspector are running locally right now on your system.
+            Explore the city map, compare planting and walking scenarios, and export your findings.
           </p>
           <div class="cta-actions">
-            <a href="http://localhost:8501" target="_blank" class="cta-btn-glow">
+            <a href="http://localhost:8501" data-dashboard-link class="cta-btn-glow">
               <span>Open Streamlit Dashboard</span>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
             </a>
@@ -682,6 +656,8 @@
     </div>
   </section>
 
+  </main>
+
   <!-- Site Footer -->
   <footer class="site-footer">
     <div class="container">
@@ -694,10 +670,10 @@
                 <circle cx="16" cy="16" r="3" fill="#ffffff"/>
               </svg>
             </div>
-            <span class="brand-title">CANOPY<span class="accent-dot">.</span>AI</span>
+            <span class="brand-title">Canopy Intelligence</span>
           </div>
           <p class="footer-mission">
-            Autonomous Earth Observation & Deep Learning intelligence for urban environmental monitoring across Karnataka.
+            Satellite mapping and planning tools for Bengaluru’s urban environment.
           </p>
         </div>
 
@@ -737,14 +713,14 @@
       <div class="footer-bottom">
         <p>&copy; 2024&ndash;2026 Bengaluru Urban Green Space Classifier. Satellite data &copy; European Space Agency (ESA) & Copernicus Programme.</p>
         <div class="footer-legal">
-          <span>MIT License</span> &bull; <span>Research &amp; Educational Purpose</span>
+          <span>Research &amp; Educational Purpose</span>
         </div>
       </div>
     </div>
   </footer>
 
   <!-- Tile Detail Modal -->
-  <div class="modal-backdrop" id="tileModal">
+  <dialog class="modal-backdrop" id="tileModal" aria-labelledby="modalTileId">
     <div class="modal-content">
       <button class="modal-close" id="modalClose" aria-label="Close modal">&times;</button>
       <div class="modal-grid">
@@ -761,7 +737,7 @@
               <strong id="modalPred">Green Space</strong>
             </div>
             <div class="modal-stat-row">
-              <span>Ground Truth Label:</span>
+              <span>Reference Label:</span>
               <strong id="modalTrue">Green Space</strong>
             </div>
             <div class="modal-stat-row">
@@ -778,14 +754,14 @@
             </div>
           </div>
           <div class="modal-cta-row">
-            <a href="http://localhost:8501" target="_blank" class="modal-btn-open">
+            <a href="http://localhost:8501" data-dashboard-link class="modal-btn-open">
               Open in Live GIS &rarr;
             </a>
           </div>
         </div>
       </div>
     </div>
-  </div>
+  </dialog>
 
   <script src="app.js"></script>
 </body>

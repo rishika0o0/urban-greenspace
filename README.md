@@ -36,7 +36,9 @@ green-space-classifier/
 ├── 18_green_equity.py             # Stage 18 — 24-zone WHO equity & 3-30-300 walkability
 ├── .streamlit/config.toml         # Native dark GIS Streamlit theme
 ├── app/
-│   ├── app.py                     # 5-workspace Streamlit GIS dashboard
+│   ├── app.py                     # Streamlit GIS dashboard
+│   ├── decision_lab.py            # Planting plans, school routes and field photo comparison
+│   ├── decision_engine.py         # Ranking, route scoring and pixel lookups
 │   ├── aoi_engine.py              # 10m AOI clipping, geocoder, upload & live inference
 │   ├── canopy_copilot.py          # Structured NL data copilot
 │   └── brief_generator.py         # Print-ready HTML/PDF executive brief generator
@@ -97,13 +99,23 @@ green-space-classifier/
 - Saves `evaluation_report.png`, `predictions.csv`, and `prediction_grid.png`
 
 ### Stage 6 — Streamlit Dashboard (`app/app.py`)
-- Unified dark-theme GIS interface (`CartoDB dark_matter` maps + interactive Altair vector charts)
-- 5 top-level workspaces (`st.segmented_control`):
+- Responsive dark GIS interface with a Bengaluru Sentinel-2 mosaic, sidebar navigation, Esri Dark Gray maps, and interactive Altair charts
+- Top-level workspaces (`st.segmented_control`):
   - **Overview & Map**: Prediction Map, 24-Zone Green Equity (WHO 9 m²/capita & 3-30-300), and Change Detection (`DualMap` synced 2019 vs 2024)
+  - **Decision Lab**: Planting Budget, Coolest Walk to School, and Satellite vs. Street
+  - **Ecosystem Explorer**: Search landmarks and lakes, inspect site profiles, and switch between NDVI, surface temperature, 2019–2024 temperature change, and 100 m lakeside vegetation
   - **AI Models**: 5-Class (10-band Spatial CV) & Binary U-Net Segmentation, Tile Explorer with Grad-CAM, and Model Report
   - **Urban Ecology**: 56 Lakes (NDCI algal risk, 100 m / 300 m riparian buffers), `NetworkX` Canopy Corridors, UHI Analytics, and Afforestation Cooling Simulator
   - **Custom AOI Lab**: 26-locality search, landmark presets, 10 m sub-tile clipping, custom `.tif`/`.npy` upload, live ResNet/U-Net inference, and GeoJSON export
   - **Copilot & Briefs**: Structured NL Copilot (*Ask Bengaluru Canopy*), 1-click printable HTML/PDF Executive Brief, and Data Provenance audit
+
+---
+
+## Decision Lab
+
+- **Planting Budget** starts at ₹50 lakh. Change the budget, package cost, tree count, or ranking goal to see where the allocations move. Selected tiles are candidate areas for site surveys.
+- **Coolest Walk to School** compares the fastest walk with a lower-exposure option within your detour limit. Choose **Yelahanka & North Bengaluru** for BMSIT, NMIT, REVA University, or Seshadripuram First Grade College and select a starting point. BMSIT routes include Sambhram College bus stop and Vidyaranyapura bus terminus. The bundled Central and North Bengaluru pedestrian networks are derived from [OpenStreetMap under ODbL 1.0](https://www.openstreetmap.org/copyright). Routes are calculated locally, while basemap tiles load from the map provider. The exposure score uses historical satellite surface heat and nearby predicted vegetation.
+- **Satellite vs. Street** takes a JPG or PNG, a photo date, and a field label. GPS is read from the photo when available. You can enter or correct the coordinates to match the photographed ground point. The comparison uses the stored 10 m binary U-Net prediction. Observations stay in the current session and can be downloaded with the display copies of the photos in a ZIP.
 
 ---
 

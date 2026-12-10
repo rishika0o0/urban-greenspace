@@ -10,6 +10,6 @@ shapely>=2.0.0
 pyproj>=3.6.0
 networkx>=3.0
 earthengine-api>=0.1.370
-streamlit>=1.32.0
+streamlit>=1.50.0
 folium>=0.15.0
 streamlit-folium>=0.18.0

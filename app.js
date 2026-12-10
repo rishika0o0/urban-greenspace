@@ -14,16 +14,28 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // 2. Fetch or load tile data (+ optional ecology summary & configurable dashboard URL)
-  const dashUrl = new URLSearchParams(window.location.search).get('dashboard') || localStorage.getItem('canopy_dashboard_url');
-  if (dashUrl) {
-    document.querySelectorAll('a[href="http://localhost:8501"]').forEach(a => { a.href = dashUrl; });
+  const customDashboard = new URLSearchParams(window.location.search).get('dashboard');
+  try {
+    const setting = customDashboard || localStorage.getItem('canopy_dashboard_url');
+    const base = setting && new URL(setting, window.location.href);
+    if (base && (base.protocol === 'http:' || base.protocol === 'https:')) {
+      for (const link of document.querySelectorAll('[data-dashboard-link]')) {
+        const url = new URL(base.href);
+        for (const [name, value] of new URL(link.href).searchParams) url.searchParams.set(name, value);
+        link.href = url.href;
+      }
+    }
+  } catch (err) {
+    console.warn('Using the default dashboard address.', err);
   }
 
   let allTiles = [];
 
   fetch('tile_data.json')
-    .then(res => res.json())
+    .then(res => {
+      if (!res.ok) throw new Error(`Tile data request returned ${res.status}`);
+      return res.json();
+    })
     .then(data => {
       allTiles = data;
       updateDynamicCounters(allTiles);
@@ -34,6 +46,7 @@ document.addEventListener('DOMContentLoaded', () => {
     .catch(err => {
       console.warn('Could not load tile_data.json via fetch, using default sample set:', err);
       // Fallback sample set in case opened directly via file:// protocol
+      document.getElementById('previewSource').hidden = false;
       allTiles = generateSampleTiles();
       updateDynamicCounters(allTiles);
       initGISGrid(allTiles);
@@ -44,10 +57,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function updateDynamicCounters(tiles) {
     if (!tiles || !tiles.length) return;
     const totalEl = document.querySelector('[data-counter="169"]');
-    const greenEl = document.querySelector('[data-counter="24"]');
-    const nGreen = tiles.filter(t => t.label === 'green').length;
     if (totalEl) totalEl.textContent = tiles.length;
-    if (greenEl) greenEl.textContent = nGreen;
   }
 
   // 3. Simulated GIS Grid
@@ -65,8 +75,10 @@ document.addEventListener('DOMContentLoaded', () => {
     gisGrid.innerHTML = '';
 
     tiles.forEach(tile => {
-      const cell = document.createElement('div');
+      const cell = document.createElement('button');
+      cell.type = 'button';
       cell.className = 'gis-tile-cell';
+      cell.setAttribute('aria-label', `Inspect ${tile.id}`);
       cell.dataset.id = tile.id;
       cell.dataset.label = tile.label;
       cell.dataset.ndvi = tile.ndvi;
@@ -75,6 +87,7 @@ document.addEventListener('DOMContentLoaded', () => {
       applyLayerColor(cell, tile, currentLayer);
 
       cell.addEventListener('mouseenter', () => updateInspector(tile));
+      cell.addEventListener('focus', () => updateInspector(tile));
       cell.addEventListener('click', () => openTileModal(tile));
 
       gisGrid.appendChild(cell);
@@ -101,14 +114,9 @@ document.addEventListener('DOMContentLoaded', () => {
       element.style.border = '1px solid rgba(255,255,255,0.06)';
       element.style.boxShadow = 'none';
     } else if (layer === 'sat') {
-      // Natural satellite RGB appearance
-      if (tile.label === 'green') {
-        element.style.background = '#284b35';
-        element.style.border = '1px solid #1d3626';
-      } else {
-        element.style.background = '#475569';
-        element.style.border = '1px solid #334155';
-      }
+      const color = tile.label === 'green' ? '#284b35' : '#475569';
+      element.style.background = `${color} url("assets/tiles/${tile.id}.png") center / 116%`;
+      element.style.border = '1px solid #101b17';
       element.style.boxShadow = 'none';
     }
   }
@@ -141,8 +149,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function setLayer(layer, activeBtn) {
     currentLayer = layer;
-    layerBtns.forEach(b => b && b.classList.remove('active'));
-    if (activeBtn) activeBtn.classList.add('active');
+    layerBtns.forEach(button => {
+      if (!button) return;
+      const active = button === activeBtn;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
 
     const cells = document.querySelectorAll('.gis-tile-cell');
     cells.forEach(cell => {
@@ -168,26 +180,28 @@ document.addEventListener('DOMContentLoaded', () => {
     gallery.innerHTML = '';
     tiles.forEach(tile => {
       const isGreen = tile.label === 'green';
-      const card = document.createElement('div');
+      const card = document.createElement('button');
+      card.type = 'button';
       card.className = 'tile-gallery-card';
+      card.setAttribute('aria-label', `Inspect ${tile.id}`);
 
       // Use copied previews or fallback
       const imgSrc = `assets/tiles/${tile.id}.png`;
 
       card.innerHTML = `
-        <div class="tile-img-container">
+        <span class="tile-img-container">
           <img src="${imgSrc}" alt="${tile.id}" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'200\\' height=\\'200\\' viewBox=\\'0 0 200 200\\'><rect width=\\'200\\' height=\\'200\\' fill=\\'${isGreen ? '%231a472a' : '%23475569'}\\'/><text x=\\'50%\\' y=\\'50%\\' fill=\\'white\\' font-size=\\'12\\' text-anchor=\\'middle\\' dominant-baseline=\\'middle\\'>${tile.id}</text></svg>'">
           <span class="tile-overlay-chip ${isGreen ? 'chip-green' : 'chip-slate'}">
             ${isGreen ? 'Green Space' : 'Urban Surface'}
           </span>
-        </div>
-        <div class="tile-card-info">
-          <div class="tile-card-name">${tile.id}</div>
-          <div class="tile-card-stats">
+        </span>
+        <span class="tile-card-info">
+          <span class="tile-card-name">${tile.id}</span>
+          <span class="tile-card-stats">
             <span>NDVI: <strong>${tile.ndvi.toFixed(3)}</strong></span>
             <span>Conf: <strong>${tile.conf}%</strong></span>
-          </div>
-        </div>
+          </span>
+        </span>
       `;
 
       card.addEventListener('click', () => openTileModal(tile));
@@ -221,12 +235,11 @@ document.addEventListener('DOMContentLoaded', () => {
   function initNdviSimulator(tiles) {
     if (!ndviSlider) return;
 
-    ndviSlider.addEventListener('input', (e) => {
-      const thresh = parseFloat(e.target.value);
+    function updateThreshold() {
+      const thresh = parseFloat(ndviSlider.value);
       threshValDisplay.textContent = thresh.toFixed(2);
 
-      const greenTiles = tiles.filter(t => t.ndvi >= thresh);
-      const greenCount = greenTiles.length;
+      const greenCount = tiles.filter(t => t.ndvi > thresh).length;
       const pct = ((greenCount / tiles.length) * 100).toFixed(1);
 
       // 256px * 10m = 2560m = 2.56 km. Area of tile = 2.56 * 2.56 = 6.5536 km2
@@ -236,22 +249,24 @@ document.addEventListener('DOMContentLoaded', () => {
       simAreaKm2.innerHTML = `${area} km&sup2;`;
 
       if (thresh < 0.25) {
-        simStatus.textContent = 'Permissive (Includes scrub & sparse lawns)';
+        simStatus.textContent = 'Permissive screen';
         simStatus.className = 'badge-pill';
         simStatus.style.background = 'rgba(255, 255, 255, 0.05)';
         simStatus.style.color = '#cbd5e1';
       } else if (thresh > 0.38) {
-        simStatus.textContent = 'Strict (Dense evergreen forest only)';
+        simStatus.textContent = 'Strict screen';
         simStatus.className = 'badge-pill';
         simStatus.style.background = 'rgba(255, 255, 255, 0.05)';
         simStatus.style.color = '#cbd5e1';
       } else {
-        simStatus.textContent = 'Optimal (Standard Sentinel-2 SR)';
+        simStatus.textContent = 'Near the 0.30 baseline';
         simStatus.className = 'badge-pill optimal';
         simStatus.style.background = 'rgba(74, 124, 89, 0.2)';
         simStatus.style.color = '#8fae9b';
       }
-    });
+    }
+    ndviSlider.addEventListener('input', updateThreshold);
+    updateThreshold();
   }
 
   // 6. Evaluation Plots Tab Switcher
@@ -308,15 +323,15 @@ document.addEventListener('DOMContentLoaded', () => {
     modalNdvi.textContent = tile.ndvi.toFixed(4);
     modalGeo.textContent = `${tile.left || '77.52'}\u00B0E, ${tile.top || '13.04'}\u00B0N`;
 
-    modal.classList.add('open');
+    modal.showModal();
   }
 
   if (modalClose) {
-    modalClose.addEventListener('click', () => modal.classList.remove('open'));
+    modalClose.addEventListener('click', () => modal.close());
   }
   if (modal) {
     modal.addEventListener('click', (e) => {
-      if (e.target === modal) modal.classList.remove('open');
+      if (e.target === modal) modal.close();
     });
   }
 
